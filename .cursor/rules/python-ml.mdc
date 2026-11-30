@@ -1,0 +1,26 @@
+---
+description: Pipeline ingestion, temporal splits, and uv
+globs: pipeline/**/*.py
+alwaysApply: false
+---
+
+# Pipeline conventions
+
+Run this project with `uv run`. Do not call system `python` or `pip`.
+
+Validate ASA and Transfermarkt payloads with Pydantic before a transform sees them.
+
+For prediction season `T`, training rows have `season < T` and validation rows have `season == T`. Do not fit on `season > T`.
+
+Shrink per-90 rates toward a positional prior when `minutes < 450`.
+
+```python
+# Bad: season T leaks into training, and a short sample is ranked raw
+train = frame.filter(pl.col("season") <= t)
+rank_key = goals_added / minutes * 90
+
+# Good: strict split, then shrink thin samples
+train = frame.filter(pl.col("season") < t)
+val = frame.filter(pl.col("season") == t)
+shrunk = (minutes * rate + prior_minutes * prior_rate) / (minutes + prior_minutes)
+```

@@ -1,0 +1,61 @@
+# Sprints
+
+Ten-week plan in five build phases, plus a two-day foundation. Acceptance criteria are the definition of done. Progress is tracked in [STATUS.md](../STATUS.md), not here.
+
+## Sprint 0 (Days 1–2) — Foundation
+
+Repo, agent instructions, living status, local Postgres, and these docs.
+
+Acceptance:
+
+- Git is initialized and Python 3.12 uv projects exist for `pipeline/` and `api/`, with `ruff` and `pytest`.
+- `AGENTS.md` locks the stack and the guardrails: temporal split (`train < T`, `val == T`), canonical `player_id`, batch-only inference, and sub-450-minute shrinkage.
+- `STATUS.md` exists and is updated at the end of each completed task.
+- `infra/` starts Postgres with Docker Compose and creates `core`, `facts`, and `ml`.
+- `docs/ARCHITECTURE.md`, `docs/DATA_DICTIONARY.md`, and this file match that stack.
+
+## Phase 1 / Sprint 1 (Weeks 1–2) — Data warehouse and entity resolution
+
+ASA v1 and Transfermarkt land in `facts`. Identities land in `core.dim_players`.
+
+Acceptance:
+
+- S1-01. `itscalledsoccer` loads ASA goals-added components, `xpass`, minutes, MLSPA `guaranteed_compensation`, and `roster_designation` through Pydantic. Each row has `competition_id`.
+- S1-02. A DuckDB adapter reads local Transfermarkt Parquet into `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
+- S1-03. A Playwright and BeautifulSoup adapter fills the same tables for post-July 2026 windows. Callers depend on the adapter interface, not on DuckDB or the browser.
+- S1-04. `rapidfuzz` plus `pipeline/config/player_overrides.yaml` writes `core.dim_players`. Overrides beat fuzzy matches. Unmatched players are excluded from later training extracts.
+
+## Phase 2 / Sprint 2 (Weeks 3–4) — Feature store and U21 trajectory
+
+Acceptance:
+
+- Rolling 365-day per-90 rates are built only from seasons available at the feature as-of date.
+- Players under 450 minutes are shrunk toward a positional prior fit on `season < T`.
+- LightGBM writes `pred_g_plus_p10`, `pred_g_plus_p50`, and `pred_g_plus_p90` for U21 players.
+- A test fails if any training row has `season >= T` or any validation row has `season != T`.
+- Runs are logged in local MLflow. Model binaries stay out of git.
+
+## Phase 3 / Sprint 3 (Weeks 5–6) — Transfer valuation and grading
+
+Acceptance:
+
+- XGBoost writes an ex-ante fee and `ex_ante_surplus_eur` using only information from before `transfer_date`.
+- Ex-post grading writes `ex_post_grade` from that surplus, the resale delta, MLSPA guaranteed compensation, and U22 Initiative, Homegrown, DP, and TAM designations.
+- SHAP values for both models are stored as `shap_explanation` JSONB on the `ml` row during the batch, not during a request.
+- The same temporal split as Sprint 2 applies.
+
+## Phase 4 / Sprint 4 (Weeks 7–8) — Serving and scouting MVP
+
+Acceptance:
+
+- FastAPI, SQLAlchemy, and Pydantic return potential quantiles, `upside_score`, `ex_ante_surplus_eur`, and `ex_post_grade` from `ml`. No route loads a model.
+- Next.js shows three views: a U21 Wonderkid Radar, a Transfer Steals vs. Overpays scatter plot, and a player tear-sheet.
+- Empty `ml` data renders an empty state. The UI does not invent a score.
+
+## Phase 5 / Sprint 5 (Weeks 9–10) — Production and the data science blog
+
+Acceptance:
+
+- `web/` deploys on Vercel. Postgres deploys on Neon or Supabase with the same `core`, `facts`, and `ml` schemas.
+- GitHub Actions lints `pipeline/` and `api/` on pull requests and runs the in-season batch weekly.
+- `/blog` is MDX and embeds the live Recharts components from the scouting app, reading the same API.
