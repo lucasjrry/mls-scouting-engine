@@ -4,17 +4,14 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Sprint 0 (Days 1–2), foundation. Documentation, agent instructions, and both uv projects are in place. The remaining Sprint 0 item is Docker Compose Postgres in `infra/` with schemas `core`, `facts`, and `ml`.
+Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. Sprint 0 is complete. The active task is S1-01.
 
 ## In Progress
 
-- None.
+- **S1-01.** Ingest ASA v1 with `itscalledsoccer` and Pydantic: goals-added components, `xpass`, minutes, MLSPA `guaranteed_compensation`, and `roster_designation`, each row tagged with `competition_id`.
 
 ## Up Next (Sprint 1 Queue: S1-01 through S1-04)
 
-Finish the Sprint 0 database (`infra/docker-compose.yml` + DDL migrations for `core`, `facts`, `ml`), then:
-
-- **S1-01.** Ingest ASA v1 with `itscalledsoccer` and Pydantic: goals-added components, `xpass`, minutes, MLSPA `guaranteed_compensation`, and `roster_designation`, each row tagged with `competition_id`.
 - **S1-02.** DuckDB adapter over local Transfermarkt Parquet for `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
 - **S1-03.** Playwright and BeautifulSoup adapter for post-July 2026 Transfermarkt windows, behind the same storage interface as S1-02.
 - **S1-04.** `rapidfuzz` entity resolution plus `pipeline/config/player_overrides.yaml` into `core.dim_players`. Overrides win. Unmatched players stay out of training joins.
@@ -58,10 +55,11 @@ Finish the Sprint 0 database (`infra/docker-compose.yml` + DDL migrations for `c
 - **Sprint 0 agent config.** `AGENTS.md` and `.cursor/rules/python-ml.mdc` (`globs: pipeline/**/*.py`, `alwaysApply: false`).
 - **Sprint 0 docs, first pass.** `README.md`, `docs/ARCHITECTURE.md`, `docs/DATA_DICTIONARY.md`, `docs/SPRINTS.md`.
 - **Sprint 0 docs, stack lock-in.** Rewrote the files above to the full stack, multi-league warehouse, MLS roster economics, and the 10-week / five-phase roadmap. Added this tracker.
+- **Sprint 0 Postgres.** `infra/docker-compose.yml` runs `postgres:16-alpine` with database `mls_scouting`, a persistent volume, and `infra/init.sql`. Init creates schemas `core`, `facts`, and `ml` only. `docker compose -f infra/docker-compose.yml config` passed. `.env.example` documents `DATABASE_URL`.
 
 ### Notes
 
 - The approved libraries in `AGENTS.md` are not installed yet. Add each one with `uv` in the sprint that first imports it.
 - System Python on this machine is 3.9. Both projects pin 3.12 and uv has provisioned CPython 3.12.12.
-- Warehouse names in `docs/DATA_DICTIONARY.md` are the contract. ASA response keys and Transfermarkt markup still need a live extract before the loaders map them.
-- Docker Compose Postgres is specified for Sprint 0 and is not created yet.
+- Warehouse names in `docs/DATA_DICTIONARY.md` are the contract. ASA response keys and Transfermarkt markup still need a live extract before the loaders map them. Table DDL stays out of `init.sql` until that extract exists.
+- `docker compose config` only validates the file. The database has not been started in this task.

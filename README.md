@@ -26,4 +26,4 @@ uv run --directory api pytest
 uv run --directory api ruff check .
 ```
 
-Docker Compose Postgres, ingestion, model training, and the Next.js app are still ahead. Libraries listed in `AGENTS.md` are added in the sprint that first uses them.
+Start local Postgres with `docker compose -f infra/docker-compose.yml up -d`. Copy `.env.example` to `.env` for `DATABASE_URL`. Ingestion, model training, and the Next.js app are still ahead. Libraries listed in `AGENTS.md` are added in the sprint that first uses them.
