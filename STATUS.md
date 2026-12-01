@@ -4,15 +4,14 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 (ASA raw Parquet pull) is complete. The active task is S1-02.
+Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 (ASA raw Parquet pull) and S1-02 (Transfermarkt DuckDB adapter) are complete. The active task is S1-03.
 
 ## In Progress
 
-- **S1-02.** DuckDB adapter over local Transfermarkt Parquet for `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
+- **S1-03.** Playwright and BeautifulSoup adapter for post-July 2026 Transfermarkt windows, behind the same `TransfermarktSource` interface as S1-02.
 
 ## Up Next (Sprint 1 Queue: S1-01 through S1-04)
 
-- **S1-03.** Playwright and BeautifulSoup adapter for post-July 2026 Transfermarkt windows, behind the same storage interface as S1-02.
 - **S1-04.** `rapidfuzz` entity resolution plus `pipeline/config/player_overrides.yaml` into `core.dim_players`. Overrides win. Unmatched players stay out of training joins.
 
 ## Backlog (Planned Sprints 2–5 Deliverables)
@@ -56,6 +55,7 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 (A
 - **Sprint 0 docs, stack lock-in.** Rewrote the files above to the full stack, multi-league warehouse, MLS roster economics, and the 10-week / five-phase roadmap. Added this tracker.
 - **Sprint 0 Postgres.** `infra/docker-compose.yml` runs `postgres:16-alpine` with database `mls_scouting`, a persistent volume, and `infra/init.sql`. Init creates schemas `core`, `facts`, and `ml` only. `docker compose -f infra/docker-compose.yml config` passed. `.env.example` documents `DATABASE_URL`.
 - **S1-01 ASA raw Parquet pull.** `pipeline/ingest/` pulls MLS and MLS NEXT Pro goals-added (outfield + goalkeeper), xPass, players, and teams through `itscalledsoccer`, plus MLS salaries. Writes hive-style Parquet under `data/raw/asa/`. CLI: `uv run python -m ingest pull --competitions mls mlsnp --season-start 2018 --season-end 2026`.
+- **S1-02 Transfermarkt DuckDB adapter.** `TransfermarktSource` is the swappable contract (`load_players`, `load_clubs`, `load_transfers`, `load_valuations`). `DuckDBTransfermarktSource` reads the July 2026 `transfermarkt-datasets.duckdb` snapshot, keeps MLS (`MLS1`) and MLS NEXT Pro (`MNP3`) clubs plus anyone who has played in MLS, and writes hive-style Parquet under `data/raw/tm/`. CLI: `uv run python -m ingest tm pull --audit`.
 
 ### Notes
 
@@ -64,7 +64,13 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 (A
 - `roster_designation` is null in the ASA salary extract. Neither ASA nor the MLSPA guide publishes DP / TAM / U22 / Homegrown. Fill later from MLS club roster profiles.
 - MLS NEXT Pro salaries return 404. Salary Parquet is written for `mls` only.
 - Fouling is a real outfield goals-added component and is stored as `goals_added_fouling`. Goalkeeper-only actions are kept as separate columns.
-- Raw Parquet landings are gitignored. Postgres table DDL still waits until a load step after Transfermarkt S1-02.
+- Raw Parquet landings are gitignored. Postgres table DDL is still a later load step. S1-02 writes Parquet only.
 - A full live pull across 2018–2026 was not run in this task; fixture and mocked-client tests cover normalization and empty seasons. A live 2025 MLS pull confirmed player reference writes.
 - `itscalledsoccer` returns player `season_name` as Polars `Object` (mixed list/str/empty dict). Empty `{}` values are coerced to null in `PlayerRow` before validation.
 - `tzdata` is a pipeline dependency so UTC-aware Polars timestamps work on Windows.
+- The public Transfermarkt snapshot (`data/external/transfermarkt-datasets.duckdb`) stops on 6 July 2026. `MNP3` is not on that dataset's competition allowlist, so a real `--audit` reports zero MLS NEXT Pro clubs until S1-03. The adapter still filters for `MNP3`.
+- `players.contract_expiration_date` is the current profile, not the contract in force on a historical `transfer_date`. Rows carry `contract_source=snapshot_current`. `contract_months_remaining` is whole months and is null when expiration is missing or already past. Player-level months use the snapshot cutoff 2026-07-06. Transfer-level months use `transfer_date`.
+- Snapshot `transfer_fee` is null when undisclosed and 0 when free. `fee_eur` is null in both cases; `fee_kind` keeps `fee`, `free`, and `undisclosed`. The snapshot has no loan flag.
+- Club ids are varchar on `clubs` and integer on `transfers`. The adapter compares them as strings.
+- Raw Parquet and the snapshot file stay gitignored. Tests build a tiny DuckDB file and do not download the public snapshot.
+- DuckDB 2's Polars export imports `pyarrow`, which this project does not depend on. The adapter uses `fetchall` and builds the Polars frame itself.

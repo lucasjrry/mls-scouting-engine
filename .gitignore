@@ -37,6 +37,7 @@ pnpm-debug.log*
 models/
 data/raw/
 data/interim/
+data/external/
 mlruns/
 catboost_info/
 

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Batch ETL and ML for MLS player potential and transfer valuation"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=2.0.1",
     "itscalledsoccer>=2.4.1",
     "polars>=2.2.0",
     "pydantic>=2.14.4",

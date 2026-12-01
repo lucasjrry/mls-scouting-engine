@@ -34,4 +34,14 @@ Pull ASA raw Parquet (MLS + MLS NEXT Pro, 2018–2026) from `pipeline/`:
 uv run --directory pipeline python -m ingest pull --competitions mls mlsnp --season-start 2018 --season-end 2026 -v
 ```
 
-Output lands in `data/raw/asa/` (gitignored). Transfermarkt ingestion, model training, and the Next.js app are still ahead.
+Output lands in `data/raw/asa/` (gitignored).
+
+Pull historical Transfermarkt rows from the July 2026 DuckDB snapshot. Save it as `data/external/transfermarkt-datasets.duckdb` (gitignored):
+
+https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.duckdb
+
+```bash
+uv run --directory pipeline python -m ingest tm pull --audit -v
+```
+
+That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `--audit` prints club coverage, missing fees, and contract-month fill. Normalized Parquet lands in `data/raw/tm/`. The same `TransfermarktSource` interface is what the post-July 2026 scraper will implement. Model training and the Next.js app are still ahead.
