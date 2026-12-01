@@ -1,0 +1,47 @@
+[
+  {
+    "player_id": "0Oq63YndQ6",
+    "team_id": "zeQZBOzQKw",
+    "season_name": "2025",
+    "general_position": "CM",
+    "minutes_played": 3268,
+    "data": [
+      {
+        "action_type": "Dribbling",
+        "goals_added_raw": -1.2042,
+        "goals_added_above_avg": -1.3211,
+        "count_actions": 442
+      },
+      {
+        "action_type": "Fouling",
+        "goals_added_raw": 0.731,
+        "goals_added_above_avg": 0.6264,
+        "count_actions": 119
+      },
+      {
+        "action_type": "Interrupting",
+        "goals_added_raw": 1.9076,
+        "goals_added_above_avg": 0.0063,
+        "count_actions": 231
+      },
+      {
+        "action_type": "Passing",
+        "goals_added_raw": 0.2175,
+        "goals_added_above_avg": -0.2861,
+        "count_actions": 1449
+      },
+      {
+        "action_type": "Receiving",
+        "goals_added_raw": 4.4252,
+        "goals_added_above_avg": 1.6157,
+        "count_actions": 1394
+      },
+      {
+        "action_type": "Shooting",
+        "goals_added_raw": 0.9518,
+        "goals_added_above_avg": -0.3168,
+        "count_actions": 38
+      }
+    ]
+  }
+]

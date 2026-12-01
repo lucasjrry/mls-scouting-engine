@@ -1,0 +1,18 @@
+[
+  {
+    "player_id": "0Oq63YndQ6",
+    "team_id": "zeQZBOzQKw",
+    "season_name": "2025",
+    "general_position": "CM",
+    "minutes_played": 3268,
+    "attempted_passes": 1449,
+    "pass_completion_percentage": 0.8323,
+    "xpass_completion_percentage": 0.83,
+    "passes_completed_over_expected": 3.3022,
+    "passes_completed_over_expected_p100": 0.2279,
+    "avg_distance_yds": 15.3537,
+    "avg_vertical_distance_yds": 1.5001,
+    "share_team_touches": 0.0615,
+    "count_games": 39
+  }
+]

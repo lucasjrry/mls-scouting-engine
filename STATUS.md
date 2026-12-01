@@ -4,15 +4,14 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. Sprint 0 is complete. The active task is S1-01.
+Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 (ASA raw Parquet pull) is complete. The active task is S1-02.
 
 ## In Progress
 
-- **S1-01.** Ingest ASA v1 with `itscalledsoccer` and Pydantic: goals-added components, `xpass`, minutes, MLSPA `guaranteed_compensation`, and `roster_designation`, each row tagged with `competition_id`.
+- **S1-02.** DuckDB adapter over local Transfermarkt Parquet for `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
 
 ## Up Next (Sprint 1 Queue: S1-01 through S1-04)
 
-- **S1-02.** DuckDB adapter over local Transfermarkt Parquet for `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
 - **S1-03.** Playwright and BeautifulSoup adapter for post-July 2026 Transfermarkt windows, behind the same storage interface as S1-02.
 - **S1-04.** `rapidfuzz` entity resolution plus `pipeline/config/player_overrides.yaml` into `core.dim_players`. Overrides win. Unmatched players stay out of training joins.
 
@@ -56,10 +55,16 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. Sprint 0
 - **Sprint 0 docs, first pass.** `README.md`, `docs/ARCHITECTURE.md`, `docs/DATA_DICTIONARY.md`, `docs/SPRINTS.md`.
 - **Sprint 0 docs, stack lock-in.** Rewrote the files above to the full stack, multi-league warehouse, MLS roster economics, and the 10-week / five-phase roadmap. Added this tracker.
 - **Sprint 0 Postgres.** `infra/docker-compose.yml` runs `postgres:16-alpine` with database `mls_scouting`, a persistent volume, and `infra/init.sql`. Init creates schemas `core`, `facts`, and `ml` only. `docker compose -f infra/docker-compose.yml config` passed. `.env.example` documents `DATABASE_URL`.
+- **S1-01 ASA raw Parquet pull.** `pipeline/ingest/` pulls MLS and MLS NEXT Pro goals-added (outfield + goalkeeper), xPass, players, and teams through `itscalledsoccer`, plus MLS salaries. Writes hive-style Parquet under `data/raw/asa/`. CLI: `uv run python -m ingest pull --competitions mls mlsnp --season-start 2018 --season-end 2026`.
 
 ### Notes
 
-- The approved libraries in `AGENTS.md` are not installed yet. Add each one with `uv` in the sprint that first imports it.
 - System Python on this machine is 3.9. Both projects pin 3.12 and uv has provisioned CPython 3.12.12.
-- Warehouse names in `docs/DATA_DICTIONARY.md` are the contract. ASA response keys and Transfermarkt markup still need a live extract before the loaders map them. Table DDL stays out of `init.sql` until that extract exists.
-- `docker compose config` only validates the file. The database has not been started in this task.
+- ASA data is licensed CC BY-SA 4.0.
+- `roster_designation` is null in the ASA salary extract. Neither ASA nor the MLSPA guide publishes DP / TAM / U22 / Homegrown. Fill later from MLS club roster profiles.
+- MLS NEXT Pro salaries return 404. Salary Parquet is written for `mls` only.
+- Fouling is a real outfield goals-added component and is stored as `goals_added_fouling`. Goalkeeper-only actions are kept as separate columns.
+- Raw Parquet landings are gitignored. Postgres table DDL still waits until a load step after Transfermarkt S1-02.
+- A full live pull across 2018–2026 was not run in this task; fixture and mocked-client tests cover normalization and empty seasons. A live 2025 MLS pull confirmed player reference writes.
+- `itscalledsoccer` returns player `season_name` as Polars `Object` (mixed list/str/empty dict). Empty `{}` values are coerced to null in `PlayerRow` before validation.
+- `tzdata` is a pipeline dependency so UTC-aware Polars timestamps work on Windows.

@@ -19,26 +19,43 @@ Player-season grain unless the extract is already one row per player and season.
 
 | Field | Meaning |
 | --- | --- |
-| `goals_added` | Total goals added (g+). |
+| `goals_added` | Total goals added (g+), sum of `goals_added_raw` action components. |
 | `goals_added_dribbling` | Dribbling component of goals added. |
+| `goals_added_fouling` | Fouling component of goals added (outfield). |
 | `goals_added_passing` | Passing component of goals added. |
 | `goals_added_receiving` | Receiving component of goals added. |
 | `goals_added_shooting` | Shooting component of goals added. |
 | `goals_added_interrupting` | Interrupting component of goals added. |
-| `xpass` | Expected pass completion (xPass) on the same grain. |
+| `goals_added_claiming` | Goalkeeper claiming component. Null for outfield rows. |
+| `goals_added_fielding` | Goalkeeper fielding component. Null for outfield rows. |
+| `goals_added_handling` | Goalkeeper handling component. Null for outfield rows. |
+| `goals_added_shotstopping` | Goalkeeper shotstopping component. Null for outfield rows. |
+| `goals_added_sweeping` | Goalkeeper sweeping component. Null for outfield rows. |
+| `xpass` | Expected pass completion (`xpass_completion_percentage`, 0–1). |
+| `pass_completion_percentage` | Observed pass completion rate (0–1). |
+| `passes_completed_over_expected` | Completed passes above or below xPass expectation. |
+| `passes_completed_over_expected_p100` | Same, per 100 attempted passes. |
+| `avg_distance_yds` | Average pass distance in yards. |
+| `avg_vertical_distance_yds` | Average vertical (upfield) pass distance in yards. |
+| `share_team_touches` | Player share of team touches (0–1). |
+| `attempted_passes` | Pass attempts in the extract window. |
+| `count_games` | Games in the extract window. |
 | `minutes` | Minutes played. Rates with `minutes < 450` are Empirical-Bayes shrunk toward the positional prior. |
-| `position` | Position used to choose that prior. |
-| `player_name` | Display name. Matching input only. |
+| `position` | Position used to choose that prior (`general_position` on ASA stats). |
+| `player_name` | Display name from the players reference extract. Matching input only. |
+
+Outfield and goalkeeper goals-added come from separate ASA routes and are stored with `entity` = `player` or `goalkeeper`. Use `goals_added_raw`, never `goals_added_above_avg`.
 
 ### MLSPA salaries and roster designation
 
-Grain: one player, one club, one season, one `competition_id`.
+Grain: one player, one club, one season, one `competition_id`, one `mlspa_release`. MLS only. MLS NEXT Pro has no public salary route.
 
 | Field | Meaning |
 | --- | --- |
 | `guaranteed_compensation` | MLSPA guaranteed compensation in USD. This is the cap-cost input to ex-post grading. |
 | `base_salary` | Base salary in USD when the release splits it from guaranteed compensation. |
-| `roster_designation` | One of `u22_initiative`, `homegrown`, `dp`, `tam`. Ex-post grading treats these as different cap prices for the same fee. |
+| `mlspa_release` | MLSPA release date for the row. Keep every release; do not collapse a season. |
+| `roster_designation` | One of `u22_initiative`, `homegrown`, `dp`, `tam`. Not published by ASA or the MLSPA guide. Stored as null until a later roster-profile source fills it. |
 
 ## Transfermarkt
 

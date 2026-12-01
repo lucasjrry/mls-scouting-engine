@@ -39,3 +39,6 @@ data/raw/
 data/interim/
 mlruns/
 catboost_info/
+
+# Cursor debug session logs
+.cursor/debug-*.log
