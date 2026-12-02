@@ -1,8 +1,13 @@
-"""Write a TransfermarktSource to hive-style Parquet under data/raw/tm."""
+"""Write a TransfermarktSource to hive-style Parquet under data/raw/tm.
+
+The DuckDB snapshot and each scrape day have separate roots so a scrape
+cannot replace historical Parquet. A later facts load unions them.
+"""
 
 from __future__ import annotations
 
 import logging
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -17,6 +22,16 @@ DATASETS = ("players", "clubs", "transfers", "valuations")
 def default_raw_root() -> Path:
     """Repo-root data/raw/tm, independent of the caller's cwd."""
     return Path(__file__).resolve().parents[3] / "data" / "raw" / "tm"
+
+
+def duckdb_raw_root() -> Path:
+    """Historical snapshot Parquet. Scrapes must not write here."""
+    return default_raw_root() / "source=duckdb"
+
+
+def scrape_raw_root(as_of: date) -> Path:
+    """One UTC scrape day. Another day does not replace this partition."""
+    return default_raw_root() / "source=scrape" / f"as_of={as_of.isoformat()}"
 
 
 def default_snapshot_path() -> Path:

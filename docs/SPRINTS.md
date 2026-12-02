@@ -24,6 +24,7 @@ Acceptance:
 - S1-02. A DuckDB adapter reads local Transfermarkt Parquet into `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
 - S1-03. A BeautifulSoup adapter behind a warm Playwright session (`httpx` optional) fills the same tables for post-July 2026 MLS windows. Callers depend on the adapter interface, not on DuckDB or the browser.
 - S1-04. `rapidfuzz` plus `pipeline/config/player_overrides.yaml` writes `core.dim_players`. Overrides beat fuzzy matches. Unmatched players are excluded from later training extracts.
+- S1-05. DuckDB snapshot Parquet and scrape Parquet use separate roots (`source=duckdb` and `source=scrape/as_of=<date>`). A scrape does not replace the July 2026 history or an earlier scrape day. The `facts` union of those roots is a later load.
 
 ## Phase 2 / Sprint 2 (Weeks 3–4) — Feature store and U21 trajectory
 

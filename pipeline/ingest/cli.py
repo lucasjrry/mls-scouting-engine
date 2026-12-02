@@ -15,8 +15,12 @@ from ingest.tm.client import CachedHtmlClient, TransportMode, default_raw_cache_
 from ingest.tm.constants import ScrapeMode
 from ingest.tm.duckdb import DuckDBTransfermarktSource
 from ingest.tm.http_cache import HtmlCache
-from ingest.tm.pull import default_raw_root as tm_raw_root
-from ingest.tm.pull import default_snapshot_path, pull_transfermarkt
+from ingest.tm.pull import (
+    default_snapshot_path,
+    duckdb_raw_root,
+    pull_transfermarkt,
+    scrape_raw_root,
+)
 from ingest.tm.scrape import ScrapedTransfermarktSource, default_season
 
 
@@ -60,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     tm_pull = tm_sub.add_parser(
         "pull",
-        help="Read the DuckDB snapshot and write data/raw/tm",
+        help="Read the DuckDB snapshot and write data/raw/tm/source=duckdb",
     )
     tm_pull.add_argument(
         "--snapshot",
@@ -72,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--raw-root",
         type=Path,
         default=None,
-        help="Override output root (default: <repo>/data/raw/tm)",
+        help="Override output root (default: <repo>/data/raw/tm/source=duckdb)",
     )
     tm_pull.add_argument(
         "--audit",
@@ -88,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     tm_scrape = tm_sub.add_parser(
         "scrape",
-        help="Scrape post-July 2026 MLS Transfermarkt windows into data/raw/tm",
+        help="Scrape post-July 2026 MLS windows into data/raw/tm/source=scrape/as_of=<date>",
     )
     tm_scrape.add_argument(
         "--mode",
@@ -110,7 +114,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--raw-root",
         type=Path,
         default=None,
-        help="Override output root (default: <repo>/data/raw/tm)",
+        help=(
+            "Override output root "
+            "(default: <repo>/data/raw/tm/source=scrape/as_of=<UTC date>)"
+        ),
     )
     tm_scrape.add_argument(
         "--cache-dir",
@@ -185,7 +192,7 @@ def _pull_asa(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
 
 def _pull_transfermarkt(args: argparse.Namespace) -> int:
     snapshot = args.snapshot or default_snapshot_path()
-    raw_root = args.raw_root or tm_raw_root()
+    raw_root = args.raw_root or duckdb_raw_root()
     if not snapshot.is_file():
         print(f"Snapshot not found: {snapshot}", file=sys.stderr)
         return 1
@@ -211,11 +218,11 @@ def _scrape_transfermarkt(args: argparse.Namespace) -> int:
         print("Cannot combine --no-cache and --cache-only", file=sys.stderr)
         return 2
 
-    raw_root = args.raw_root or tm_raw_root()
-    cache_dir = args.cache_dir or default_raw_cache_dir()
     mode: ScrapeMode = args.mode
     season = args.season if args.season is not None else default_season(mode)
     pulled_at = datetime.now(UTC)
+    raw_root = args.raw_root or scrape_raw_root(pulled_at.date())
+    cache_dir = args.cache_dir or default_raw_cache_dir()
     transport: TransportMode = args.transport
 
     cache = HtmlCache(cache_dir, as_of=pulled_at.date())

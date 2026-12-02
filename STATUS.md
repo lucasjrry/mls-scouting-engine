@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 through S1-03 are complete. The active task is S1-04.
+Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 through S1-03 and S1-05 are complete. The active task is S1-04.
 
 ## In Progress
 
@@ -43,7 +43,7 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 th
 
 ## Icebox / Future Ideas
 
-- **Scrape-era market-value history.** S1-03 `--mode valuations` writes a point-in-time panel and currently overwrites `dataset=valuations/data.parquet`. Add an append/merge path (date-partitioned Parquet or upsert into `facts` on `(tm_player_id, as_of_date)`) so quarterly scrapes accumulate a post-July 2026 valuation time series on top of the DuckDB snapshot history. Needed before resale-delta / trajectory features rely on scrape-era MV changes. Fits naturally before or beside Sprint 3 ex-ante/ex-post work.
+- **Union snapshot and scrape Parquet into `facts`.** S1-05 keeps them in separate raw roots (`source=duckdb` and `source=scrape/as_of=<date>`). The load that unions them, deduped on player, date, and clubs, is still ahead. Needed before resale-delta / trajectory features rely on scrape-era market-value changes. Fits naturally before or beside Sprint 3 ex-ante/ex-post work.
 - League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows.
 - CONCACAF Champions Cup and Leagues Cup minutes/performance integration into workload and trajectory features.
 - MLS NEXT Pro (`MNP3`) Transfermarkt scrape (S1-03 is MLS1-only).
@@ -58,7 +58,8 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 th
 - **Sprint 0 Postgres.** `infra/docker-compose.yml` runs `postgres:16-alpine` with database `mls_scouting`, a persistent volume, and `infra/init.sql`. Init creates schemas `core`, `facts`, and `ml` only. `docker compose -f infra/docker-compose.yml config` passed. `.env.example` documents `DATABASE_URL`.
 - **S1-01 ASA raw Parquet pull.** `pipeline/ingest/` pulls MLS and MLS NEXT Pro goals-added (outfield + goalkeeper), xPass, players, and teams through `itscalledsoccer`, plus MLS salaries. Writes hive-style Parquet under `data/raw/asa/`. CLI: `uv run python -m ingest pull --competitions mls mlsnp --season-start 2018 --season-end 2026`.
 - **S1-02 Transfermarkt DuckDB adapter.** `TransfermarktSource` is the swappable contract (`load_players`, `load_clubs`, `load_transfers`, `load_valuations`). `DuckDBTransfermarktSource` reads the July 2026 `transfermarkt-datasets.duckdb` snapshot, keeps MLS (`MLS1`) and MLS NEXT Pro (`MNP3`) clubs plus anyone who has played in MLS, and writes hive-style Parquet under `data/raw/tm/`. CLI: `uv run python -m ingest tm pull --audit`.
-- **S1-03 Transfermarkt HTTP scraper.** `ScrapedTransfermarktSource` implements the same `TransfermarktSource` contract for post-July 2026 MLS windows. Default transport is a warm Playwright Chrome session (reused across club/page navigations) with 3–6s jitter; httpx remains available via `--transport httpx|auto`. BeautifulSoup parses cached HTML into the S1-02 Pydantic schemas. Modes: `tm scrape --mode transfers` (MLS competition tables) and `--mode valuations` (~30 club `plus/1` squad pages). Date-keyed HTML cache under `data/raw/tm/html_cache/`. Mode-scoped Parquet writes do not blank sibling datasets. MLS club registry in `pipeline/ingest/tm/clubs_mls.yaml`. Offline fixture tests; no live network in pytest.
+- **S1-03 Transfermarkt HTTP scraper.** `ScrapedTransfermarktSource` implements the same `TransfermarktSource` contract for post-July 2026 MLS windows. Default transport is a warm Playwright Chrome session (reused across club/page navigations) with 3–6s jitter; httpx remains available via `--transport httpx|auto`. BeautifulSoup parses cached HTML into the S1-02 Pydantic schemas. Modes: `tm scrape --mode transfers` (MLS competition tables) and `--mode valuations` (~30 club `plus/1` squad pages). Date-keyed HTML cache under `data/raw/tm/html_cache/`. Mode-scoped Parquet writes do not blank sibling datasets inside that scrape root. MLS club registry in `pipeline/ingest/tm/clubs_mls.yaml`. Offline fixture tests; no live network in pytest.
+- **S1-05 Separate Transfermarkt raw roots.** `tm pull` writes `data/raw/tm/source=duckdb/`. `tm scrape` writes `data/raw/tm/source=scrape/as_of=<UTC date>/`. A scrape does not replace the snapshot or an earlier scrape day. `--raw-root` still means the exact directory you pass. The `facts` union of the two roots is still a later load. Existing `data/raw/tm/dataset=*` files from the first snapshot pull were moved under `source=duckdb/`.
 
 ### Notes
 
@@ -77,7 +78,7 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 th
 - Club ids are varchar on `clubs` and integer on `transfers`. The adapter compares them as strings.
 - Raw Parquet, HTML cache, and the snapshot file stay gitignored. Tests build a tiny DuckDB file and trimmed HTML fixtures; they do not download the public snapshot or hit Transfermarkt.
 - DuckDB 2's Polars export imports `pyarrow`, which this project does not depend on. The adapter uses `fetchall` and builds the Polars frame itself.
-- Scrape valuations are one point-in-time row per player per scrape date and overwrite the valuations Parquet today; full scrape-era MV history is tracked in Icebox (append/merge before Sprint 3 resale-delta work). Pre-cutoff history remains the DuckDB snapshot.
+- Scrape valuations are one point-in-time panel per UTC day under `source=scrape/as_of=<date>/`. They do not replace `source=duckdb/` or an earlier scrape day. Re-running the same UTC day replaces that day's partition. The `facts` union is still ahead.
 - Live Playwright fallback needs a one-time `uv run playwright install chromium` from `pipeline/`.
 - Transfermarkt fronts AWS WAF (often HTTP 202 + `AwsWafIntegration`) and a Sourcepoint cookie iframe (`Accept & continue`). Live scrapes default to Playwright (httpx alone almost always gets 202). The client keeps one browser session for the run, never caches challenge pages, ignores poisoned/empty kader cache entries, waits for `table.items`, auto-clicks consent (including inside `iframe[title="SP Consent Message"]`), prefers system Chrome, and persists cookies to `data/raw/tm/playwright_state.json`. Stale HTTP 202 after WAF clears no longer rejects real MLS HTML. If headless still fails: `--transport playwright --headed --no-cache --timeout 120`.
 - Live MLS transfers HTML uses per-club `div.responsive-table` In/Out tables (not `table.items`) and often omits exact dates; the parser uses those tables and defaults undated rows to `date(saison_id, 7, 1)`. A successful live parse produced 495 transfer rows from the cached 2026 page. Empty parses of HTML that still contains player links now raise instead of overwriting Parquet.

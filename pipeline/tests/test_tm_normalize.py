@@ -16,7 +16,13 @@ from ingest.tm.normalize import (
     normalize_transfers,
     normalize_valuations,
 )
-from ingest.tm.pull import default_raw_root, default_snapshot_path, pull_transfermarkt
+from ingest.tm.pull import (
+    default_raw_root,
+    default_snapshot_path,
+    duckdb_raw_root,
+    pull_transfermarkt,
+    scrape_raw_root,
+)
 
 PULLED_AT = datetime(2026, 12, 1, 17, 0, tzinfo=UTC)
 
@@ -163,6 +169,16 @@ def test_normalize_clubs_drops_non_mls_competitions():
 def test_default_paths_follow_the_asa_raw_root():
     assert default_raw_root().parts[-3:] == ("data", "raw", "tm")
     assert default_snapshot_path().parts[-2:] == ("external", "transfermarkt-datasets.duckdb")
+
+
+def test_duckdb_and_scrape_roots_stay_apart():
+    snapshot = duckdb_raw_root()
+    day = scrape_raw_root(date(2026, 12, 2))
+    later = scrape_raw_root(date(2026, 12, 3))
+    assert snapshot == default_raw_root() / "source=duckdb"
+    assert day == default_raw_root() / "source=scrape" / "as_of=2026-12-02"
+    assert later != day
+    assert default_raw_root() not in (snapshot, day)
 
 
 class _StaticSource:

@@ -44,9 +44,9 @@ https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.
 uv run --directory pipeline python -m ingest tm pull --audit -v
 ```
 
-That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `--audit` prints club coverage, missing fees, and contract-month fill. Normalized Parquet lands in `data/raw/tm/`.
+That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `--audit` prints club coverage, missing fees, and contract-month fill. Normalized Parquet lands in `data/raw/tm/source=duckdb/`.
 
-For post-July 2026 MLS windows, scrape competition transfer tables or the ~30 club detailed squad pages (no per-player crawls). HTML is cached under `data/raw/tm/html_cache/YYYY-MM-DD/`. Default transport is a warm Playwright session (httpx/auto still available):
+For post-July 2026 MLS windows, scrape competition transfer tables or the ~30 club detailed squad pages (no per-player crawls). Each UTC day writes `data/raw/tm/source=scrape/as_of=YYYY-MM-DD/` and does not replace the DuckDB history or an earlier scrape day. HTML is cached under `data/raw/tm/html_cache/YYYY-MM-DD/`. Default transport is a warm Playwright session (httpx/auto still available):
 
 ```bash
 # Weekly during transfer windows (Jan–Apr, Jul–Aug); monthly otherwise
