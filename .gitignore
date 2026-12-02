@@ -38,6 +38,7 @@ models/
 data/raw/
 data/interim/
 data/external/
+data/audit/
 mlruns/
 catboost_info/
 

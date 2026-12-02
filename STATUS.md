@@ -4,20 +4,19 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 through S1-03 and S1-05 are complete. The active task is S1-04.
+Phase 1 / Sprint 1 is complete (S1-01 through S1-05). Next is Sprint 2.
 
 ## In Progress
 
-- **S1-04.** `rapidfuzz` entity resolution plus `pipeline/config/player_overrides.yaml` into `core.dim_players`. Overrides win. Unmatched players stay out of training joins.
+- (none)
 
-## Up Next (Sprint 1 Queue: S1-01 through S1-04)
+## Up Next
 
-- (none queued ahead of the active task)
+- **S2-01.** Rolling 365-day per-90 feature pipeline + Empirical Bayes shrinkage toward positional priors for players under 450 minutes.
 
 ## Backlog (Planned Sprints 2–5 Deliverables)
 
 ### Sprint 2 — Feature Store & U21 Trajectory ML (Weeks 3–4)
-- **S2-01.** Rolling 365-day per-90 feature pipeline + Empirical Bayes shrinkage toward positional priors for players under 450 minutes.
 - **S2-02.** Age-curve delta features and senior minutes velocity (tracking MLS NEXT Pro to MLS progression).
 - **S2-03.** LightGBM Quantile Regressor predicting P10 (floor), P50 (median), and P90 (upside) future `goals_added` per 90 at `t+1` and `t+2` seasons, enforcing strict temporal splits (`train < T`, `val == T`) and logged in MLflow.
 - **S2-04.** Batch scoring job writing `upside_score` and pre-computed SHAP feature attributions (`JSONB`) to `ml.pred_player_potential`.
@@ -51,6 +50,8 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 th
 
 ## Completed
 
+- **S1-04.** Entity resolution into `core.dim_players` and an idempotent load of `core` and `facts`. Cascade: YAML override, exact normalized name plus birth date within one day, `token_sort_ratio` >= 90 with that birth-date guard, then `token_sort_ratio` >= 98 with a shared club-season. `pipeline/config/player_overrides.yaml` pins 15 same-birth-date pairs the fuzzy threshold does not accept (Awodesu, Anunga, Emiro/Carlos Garcés, the Jake Davis row that has 2025 minutes, and the William/Ted/Nico/Aziel/Maxi/Jeffrey/Samuel/Gabe/Chris/Santiago/Edward pairs). The duplicate zero-minute Jake Davis ASA id stays quarantined. `pipeline/config/club_crosswalk.yaml` maps all 31 ASA teams; Chivas USA has no Transfermarkt club. Resolve also reads the July 2026 snapshot for players the MLS transfer filter dropped: one exact normalized name and exact birth date, unique in the snapshot. That recovered 413 players and 8,477 valuations (Guzan, Malanda, Petretta, Kevin Long, and others). Darlington Nagbe has no snapshot row. On the current extract the resolver wrote 1,842 exact links, 15 overrides, 60 fuzzy links, 1,724 ASA-only rows, and 79 Transfermarkt-only rows (3,720 players). The audit is `data/audit/unmatched_players.parquet` (1,803 rows, minutes descending). Of 850 players with 2025 minutes, 30 remain unmatched (9,764 minutes), almost all veterans with no snapshot identity or a different given name. Cross-source training joins must filter `core.player_source_ids.review_status = 'accepted'`. CLIs: `uv run python -m resolve` and `uv run python -m load`.
+
 - **Sprint 0 repo.** `git init`, `.gitignore`, `pipeline/` and `api/` uv projects on Python 3.12 with `ruff` and `pytest`. `uv run pytest` and `uv run ruff check .` passed in both.
 - **Sprint 0 agent config.** `AGENTS.md` and `.cursor/rules/python-ml.mdc` (`globs: pipeline/**/*.py`, `alwaysApply: false`).
 - **Sprint 0 docs, first pass.** `README.md`, `docs/ARCHITECTURE.md`, `docs/DATA_DICTIONARY.md`, `docs/SPRINTS.md`.
@@ -68,7 +69,8 @@ Phase 1 / Sprint 1 (Weeks 1–2), data warehouse and entity resolution. S1-01 th
 - `roster_designation` is null in the ASA salary extract. Neither ASA nor the MLSPA guide publishes DP / TAM / U22 / Homegrown. Fill later from MLS club roster profiles.
 - MLS NEXT Pro salaries return 404. Salary Parquet is written for `mls` only.
 - Fouling is a real outfield goals-added component and is stored as `goals_added_fouling`. Goalkeeper-only actions are kept as separate columns.
-- Raw Parquet landings are gitignored. Postgres table DDL is still a later load step. S1-02 writes Parquet only.
+- Raw Parquet landings and `data/audit/` are gitignored. Table DDL is `infra/migrations/001_init_tables.sql`, applied by the loader because Docker init does not re-run on an existing volume.
+- A second `python -m load` against Docker Postgres left the row counts unchanged at 3,721 players and 30,727 market values, then the Emiro/Carlos Garcés pin reloaded to 3,720 players (the Transfermarkt-only row was absorbed). Source ids stay 5,637. Teams 31, season rows 882, salaries 1,828, transfers 3,635, market values 30,727. The extra source ids and market values are the 413 snapshot players recovered by exact name and birth date, plus 8,477 of their valuations. ASA season stats and salaries on disk are MLS 2025 only. The 2025 xPass file has no pass-distance or completion-over-expected columns, so those fact columns are null until a fresh pull. Twenty salary rows have a null `asa_team_id` and are not loaded; the salary key requires a team. Scrape Parquet is still not unioned into `facts`. This machine also has a Windows Postgres on port 5432, so the Docker mapping did not receive `localhost:5432` connections. Femi Awodesu is linked but the snapshot has no valuation rows for him. Darlington Nagbe is not in the snapshot at all.
 - A full live pull across 2018–2026 was not run in this task; fixture and mocked-client tests cover normalization and empty seasons. A live 2025 MLS pull confirmed player reference writes.
 - `itscalledsoccer` returns player `season_name` as Polars `Object` (mixed list/str/empty dict). Empty `{}` values are coerced to null in `PlayerRow` before validation.
 - `tzdata` is a pipeline dependency so UTC-aware Polars timestamps work on Windows.

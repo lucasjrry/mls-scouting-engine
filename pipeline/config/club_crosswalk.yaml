@@ -1,0 +1,67 @@
+# Explicit ASA team to Transfermarkt club ids.
+# Names differ (Atlanta United FC vs Atlanta United Football Club,
+# New York Red Bulls vs Red Bull New York), so this file is the only link.
+# Chivas USA is in the ASA team list and has no club in the July 2026 snapshot.
+clubs:
+  - asa_team_id: "KAqBN0Vqbg" # Atlanta United FC
+    tm_club_id: "51663"
+  - asa_team_id: "gpMOLwl5zy" # Austin FC
+    tm_club_id: "72309"
+  - asa_team_id: "APk5LGOMOW" # CF Montréal
+    tm_club_id: "4078"
+  - asa_team_id: "NPqxKXZ59d" # Charlotte FC
+    tm_club_id: "78435"
+  - asa_team_id: "X0Oq66zq6D" # Chicago Fire FC
+    tm_club_id: "432"
+  - asa_team_id: "4wM42l4qjB" # Chivas USA
+    tm_club_id: null
+  - asa_team_id: "pzeQZ6xQKw" # Colorado Rapids
+    tm_club_id: "1247"
+  - asa_team_id: "mvzqoLZQap" # Columbus Crew
+    tm_club_id: "813"
+  - asa_team_id: "EKXMeX3Q64" # D.C. United
+    tm_club_id: "2440"
+  - asa_team_id: "NWMWlBK5lz" # FC Cincinnati
+    tm_club_id: "51772"
+  - asa_team_id: "mKAqBBmqbg" # FC Dallas
+    tm_club_id: "8816"
+  - asa_team_id: "YgOMngl5wN" # Houston Dynamo FC
+    tm_club_id: "9168"
+  - asa_team_id: "zeQZkL1MKw" # Inter Miami CF
+    tm_club_id: "69261"
+  - asa_team_id: "kaDQ0wRqEv" # LA Galaxy
+    tm_club_id: "1061"
+  - asa_team_id: "eVq3ya6MWO" # Los Angeles FC
+    tm_club_id: "51828"
+  - asa_team_id: "kRQand1MKZ" # Minnesota United FC
+    tm_club_id: "56089"
+  - asa_team_id: "vzqoOgNqap" # Nashville SC
+    tm_club_id: "63966"
+  - asa_team_id: "19vQ2095K6" # New England Revolution
+    tm_club_id: "626"
+  - asa_team_id: "Vj58weDM8n" # New York City FC
+    tm_club_id: "40058"
+  - asa_team_id: "a2lqRX2Mr0" # New York Red Bulls
+    tm_club_id: "623"
+  - asa_team_id: "jYQJ8EW5GR" # Orlando City SC
+    tm_club_id: "45604"
+  - asa_team_id: "9z5k7Yg5A3" # Philadelphia Union
+    tm_club_id: "25467"
+  - asa_team_id: "WBLMvYAQxe" # Portland Timbers FC
+    tm_club_id: "4291"
+  - asa_team_id: "a2lqR4JMr0" # Real Salt Lake
+    tm_club_id: "6643"
+  - asa_team_id: "zeQZBOzQKw" # San Diego FC
+    tm_club_id: "114977"
+  - asa_team_id: "0KPqjA456v" # San Jose Earthquakes
+    tm_club_id: "218"
+  - asa_team_id: "jYQJ19EqGR" # Seattle Sounders FC
+    tm_club_id: "9636"
+  - asa_team_id: "Z2vQ1xlqrA" # Sporting Kansas City
+    tm_club_id: "4284"
+  - asa_team_id: "wvq9B9wQWn" # St. Louis City SC
+    tm_club_id: "82686"
+  - asa_team_id: "kRQabn8MKZ" # Toronto FC
+    tm_club_id: "11141"
+  - asa_team_id: "lgpMOvnQzy" # Vancouver Whitecaps FC
+    tm_club_id: "6321"

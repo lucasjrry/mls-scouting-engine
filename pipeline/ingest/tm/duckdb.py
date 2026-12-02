@@ -140,6 +140,62 @@ def _valuations_sql() -> str:
     """
 
 
+def _numeric_id_list(player_ids: list[str]) -> str:
+    """Quote numeric Transfermarkt ids for an IN list."""
+    quoted: list[str] = []
+    for player_id in player_ids:
+        if not str(player_id).isdigit():
+            raise ValueError(f"Transfermarkt player id must be numeric, got {player_id!r}")
+        quoted.append(f"'{player_id}'")
+    return ", ".join(quoted)
+
+
+def _players_by_ids_sql(id_list: str) -> str:
+    return f"""
+    SELECT
+        p.player_id,
+        p."name" AS "name",
+        p.date_of_birth,
+        p.country_of_citizenship,
+        p.position,
+        p.sub_position,
+        p.current_club_id,
+        p.current_club_name,
+        p.current_club_domestic_competition_id,
+        p.contract_expiration_date,
+        p.market_value_in_eur,
+        p.url
+    FROM players AS p
+    WHERE CAST(p.player_id AS VARCHAR) IN ({id_list})
+    """
+
+
+def _valuations_by_ids_sql(id_list: str) -> str:
+    return f"""
+    SELECT
+        v.player_id,
+        v."date" AS "date",
+        v.market_value_in_eur,
+        v.current_club_id,
+        v.current_club_name,
+        v.player_club_domestic_competition_id
+    FROM player_valuations AS v
+    WHERE CAST(v.player_id AS VARCHAR) IN ({id_list})
+    """
+
+
+def _name_index_sql() -> str:
+    return """
+    SELECT
+        CAST(player_id AS VARCHAR) AS player_id,
+        "name" AS "name",
+        date_of_birth
+    FROM players
+    WHERE date_of_birth IS NOT NULL
+        AND name IS NOT NULL
+    """
+
+
 class DuckDBTransfermarktSource:
     """TransfermarktSource backed by a local transfermarkt-datasets.duckdb file.
 
@@ -176,6 +232,37 @@ class DuckDBTransfermarktSource:
         frame = normalize_valuations(self._fetch(_valuations_sql()), pulled_at=self.pulled_at)
         logger.info("Normalized %s valuations from %s", frame.height, self.snapshot)
         return frame
+
+    def load_players_by_ids(self, player_ids: list[str]) -> pl.DataFrame:
+        """Normalize specific snapshot players, including ones outside the MLS filter."""
+        if not player_ids:
+            return normalize_players(
+                pl.DataFrame(),
+                pulled_at=self.pulled_at,
+                as_of=SNAPSHOT_AS_OF,
+            )
+        frame = normalize_players(
+            self._fetch(_players_by_ids_sql(_numeric_id_list(player_ids))),
+            pulled_at=self.pulled_at,
+            as_of=SNAPSHOT_AS_OF,
+        )
+        logger.info("Normalized %s players by id from %s", frame.height, self.snapshot)
+        return frame
+
+    def load_valuations_by_ids(self, player_ids: list[str]) -> pl.DataFrame:
+        """Valuation history for specific snapshot players."""
+        if not player_ids:
+            return normalize_valuations(pl.DataFrame(), pulled_at=self.pulled_at)
+        frame = normalize_valuations(
+            self._fetch(_valuations_by_ids_sql(_numeric_id_list(player_ids))),
+            pulled_at=self.pulled_at,
+        )
+        logger.info("Normalized %s valuations by id from %s", frame.height, self.snapshot)
+        return frame
+
+    def load_name_index(self) -> pl.DataFrame:
+        """Every snapshot player id with a name and birth date."""
+        return self._fetch(_name_index_sql())
 
     def _fetch(self, sql: str) -> pl.DataFrame:
         if not self.snapshot.is_file():

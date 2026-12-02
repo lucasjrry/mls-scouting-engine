@@ -23,7 +23,7 @@ Payloads are validated with Pydantic at the boundary. Field names are the wareho
 
 ### 2. Entity resolution
 
-`rapidfuzz` proposes matches between ASA and Transfermarkt identities. A human override file, `pipeline/config/player_overrides.yaml`, maps external ids to canonical `player_id` and wins on conflict. Accepted links are written to `core.dim_players` and a source crosswalk. Unmatched names stay out of training joins. No feature query joins the two sources on display name.
+`rapidfuzz` proposes matches between ASA and Transfermarkt identities. A human override file, `pipeline/config/player_overrides.yaml`, maps external ids to canonical `player_id` and wins on conflict. The next tiers are an exact normalized name plus a birth date within one day, then a fuzzy score guarded by that birth date or by a shared club-season. Before that cascade, resolve and load read the July 2026 snapshot for players the MLS transfer filter dropped: one exact normalized name and exact birth date in the snapshot, not already in the extract. Their valuation history is loaded with them. Nickname pairs below the fuzzy threshold stay in the override file. Accepted links are written to `core.dim_players` and `core.player_source_ids` with `review_status = accepted`. Quarantined players stay in `dim_players` so single-source season stats can load; cross-source training joins must filter on `review_status = accepted`. No feature query joins the two sources on display name. Club identity is the explicit map in `pipeline/config/club_crosswalk.yaml`.
 
 ### 3. Batch models
 
@@ -53,23 +53,25 @@ League strength is a property of the competition, not a hardcoded MLS branch in 
 
 ### `core`
 
-- `dim_competitions` — `competition_id`, name, `league_strength_factor`.
-- `dim_players` — canonical `player_id`, display name, birth date, primary position.
-- `dim_clubs` — club id, name, `competition_id`.
-- `dim_seasons` — season key used by the temporal split.
-- `player_source_ids` — `player_id` to ASA id and Transfermarkt id, match method (`rapidfuzz` or `override`), and review status.
+- `dim_competitions` — `competition_id`, name, `tm_competition_id`, `league_strength_factor`. MLS is `1.0`. MLS NEXT Pro stays null until a later sprint calibrates it.
+- `dim_teams` — `team_id`, ASA team id, Transfermarkt club id, names, `competition_id`.
+- `dim_players` — canonical `player_id`, display name, birth date, primary position, `link_status`.
+- `player_source_ids` — one row per ASA id and per Transfermarkt id, with `match_method` (`override`, `exact_name_dob`, `fuzzy`, `unmatched`), `match_score`, and `review_status` (`accepted` or `quarantined`).
+
+`season` is an integer on the fact rows. There is no `dim_seasons` table.
 
 ### `facts`
 
-Source-shaped. `player_id` is null until resolution. `competition_id` is required on every table below.
+Source-shaped. Every resolved source id, including quarantined ones, has a `player_id`. `competition_id` is required on every table below except `fact_market_values`, where a valuation outside MLS is null.
 
-- `player_seasons` — goals-added total and components, `xpass`, minutes, position, club, season.
-- `salaries` — MLSPA `guaranteed_compensation`, base salary, and `roster_designation` (`u22_initiative`, `homegrown`, `dp`, `tam`).
-- `transfers` — `fee_eur`, clubs, date, `tm_market_value_eur` at the move.
-- `market_values` — `tm_market_value_eur` and valuation date.
-- `contracts` — `contract_months_remaining` as of an observed date.
+- `fact_player_season_stats` — goals-added total and components, `xpass`, minutes, position, club, season, and `entity` (`player` or `goalkeeper`).
+- `fact_player_salaries` — MLSPA `guaranteed_compensation`, base salary, `mlspa_release`, and `roster_designation` (`u22_initiative`, `homegrown`, `dp`, `tam`).
+- `fact_transfers` — `fee_eur`, `fee_kind`, clubs, date, `tm_market_value_eur`, and `contract_months_remaining`. Loaded from the DuckDB snapshot.
+- `fact_market_values` — `tm_market_value_eur` and valuation date. Loaded from the DuckDB snapshot.
 
-Ex-post grading reads `salaries` and `transfers` together so cap designation and guaranteed compensation sit beside the fee and the later resale delta.
+`contract_months_remaining` lives on `fact_transfers`. There is no `contracts` table. The union of scrape-day rows into these facts is still a later load.
+
+Ex-post grading reads `fact_player_salaries` and `fact_transfers` together so cap designation and guaranteed compensation sit beside the fee and the later resale delta.
 
 ### `ml`
 

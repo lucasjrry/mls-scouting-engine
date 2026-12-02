@@ -249,6 +249,22 @@ def test_cli_audit_prints_coverage(tmp_path: Path, capsys: pytest.CaptureFixture
     assert (raw_root / "dataset=players" / "data.parquet").is_file()
 
 
+def test_by_id_reads_players_outside_the_mls_filter(tmp_path: Path):
+    snapshot = tmp_path / "transfermarkt.duckdb"
+    build_snapshot(snapshot)
+    source = DuckDBTransfermarktSource(snapshot, pulled_at=PULLED_AT)
+
+    players = source.load_players_by_ids(["12"])
+    assert players["tm_player_id"].to_list() == ["12"]
+    assert players["player_name"].to_list() == ["Player Twelve"]
+    assert players["competition_id"].to_list() == [None]
+
+    valuations = source.load_valuations_by_ids(["12"])
+    assert valuations.height == 1
+    assert valuations["tm_market_value_eur"].to_list() == [100]
+    assert source.load_players_by_ids([]).is_empty()
+
+
 def test_cli_missing_snapshot_returns_nonzero(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     code = main(
         [
