@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
+from typing import Literal
 
 # dcaribou/transfermarkt-datasets is paused at this date.
 SNAPSHOT_AS_OF = date(2026, 7, 6)
@@ -14,10 +16,58 @@ TM_TO_COMPETITION: dict[str, str] = {
 }
 TM_COMPETITION_IDS: tuple[str, ...] = tuple(TM_TO_COMPETITION)
 MLS_APPEARANCE_COMPETITION = "MLS1"
+MLS_TM_COMPETITION_ID = "MLS1"
 
 # players.contract_expiration_date is the profile at the snapshot, not history.
 CONTRACT_SOURCE = "snapshot_current"
+CONTRACT_SOURCE_SCRAPE = "scrape_current"
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {"players", "clubs", "transfers", "player_valuations", "appearances"}
 )
+
+ScrapeMode = Literal["transfers", "valuations"]
+
+TM_BASE_URL = "https://www.transfermarkt.com"
+
+# Competition transfer detail page (plus=1 exposes fee + market value columns).
+MLS_TRANSFERS_PATH = "/major-league-soccer/transfers/wettbewerb/MLS1/plus/"
+
+CLUBS_YAML_PATH = Path(__file__).resolve().parent / "clubs_mls.yaml"
+
+
+def mls_transfers_url(saison_id: int) -> str:
+    """MLS competition transfers for a Transfermarkt season year."""
+    return (
+        f"{TM_BASE_URL}{MLS_TRANSFERS_PATH}"
+        f"?saison_id={saison_id}&s_w=&leihe=1&intern=0&intern=1"
+    )
+
+
+def club_squad_url(slug: str, club_id: str, saison_id: int) -> str:
+    """Detailed squad page (plus/1) with market value, DOB, and contract expiry."""
+    return (
+        f"{TM_BASE_URL}/{slug}/kader/verein/{club_id}"
+        f"/saison_id/{saison_id}/plus/1"
+    )
+
+
+def is_kader_url(url: str) -> bool:
+    """True for club squad (kader) pages used by valuations mode."""
+    return "/kader/verein/" in url
+
+
+def mls_squad_saison_id(mls_calendar_year: int) -> int:
+    """Map MLS calendar/UI season year to Transfermarkt saison_id.
+
+    MLS kader dropdowns label ``saison_id + 1`` as the calendar year
+    (e.g. UI "2026" uses ``saison_id=2025``; ``saison_id=2026`` is UI "2027").
+    """
+    return mls_calendar_year - 1
+
+
+def transfer_season_label(saison_id: int) -> str:
+    """Map TM saison_id 2026 -> '26/27' style label used on transfer tables."""
+    start = saison_id % 100
+    end = (saison_id + 1) % 100
+    return f"{start:02d}/{end:02d}"

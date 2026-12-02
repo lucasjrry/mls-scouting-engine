@@ -38,15 +38,24 @@ def pull_transfermarkt(
     source: TransfermarktSource,
     *,
     raw_root: Path,
+    datasets: tuple[str, ...] | None = None,
 ) -> dict[str, pl.DataFrame]:
-    """Load the four normalized frames and write dataset=*/data.parquet."""
+    """Load normalized frames and write dataset=*/data.parquet.
+
+    When ``datasets`` is set, only those Parquet files are written. Other
+    on-disk datasets are left untouched (used by mode-scoped scrapes).
+    """
     frames = {
         "players": source.load_players(),
         "clubs": source.load_clubs(),
         "transfers": source.load_transfers(),
         "valuations": source.load_valuations(),
     }
-    for name in DATASETS:
+    to_write = DATASETS if datasets is None else datasets
+    unknown = set(to_write) - set(DATASETS)
+    if unknown:
+        raise ValueError(f"Unknown Transfermarkt datasets: {sorted(unknown)}")
+    for name in to_write:
         path = raw_root / f"dataset={name}" / "data.parquet"
         write_parquet(frames[name], path)
         logger.info("Wrote %s (%s rows) -> %s", name, frames[name].height, path)

@@ -6,7 +6,7 @@ Batch jobs write Postgres. FastAPI and Next.js only read those rows.
 
 ## Architecture
 
-1. **Ingest.** ASA v1 via `itscalledsoccer`, plus Transfermarkt through DuckDB snapshots or a Playwright adapter.
+1. **Ingest.** ASA v1 via `itscalledsoccer`, plus Transfermarkt through DuckDB snapshots or a BeautifulSoup scraper behind a warm Playwright session (`httpx` optional).
 2. **Resolve.** `rapidfuzz`, Pydantic, and `pipeline/config/player_overrides.yaml` produce canonical `player_id` values in `core.dim_players`.
 3. **Model.** LightGBM P10/P50/P90 potential and XGBoost ex-ante fees, with an ex-post grade that includes salary-cap cost. Train on `season < T`, validate on `season == T`.
 4. **Serve.** FastAPI and a Next.js scouting UI, plus an MDX blog at `/blog`.
@@ -44,4 +44,22 @@ https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.
 uv run --directory pipeline python -m ingest tm pull --audit -v
 ```
 
-That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `--audit` prints club coverage, missing fees, and contract-month fill. Normalized Parquet lands in `data/raw/tm/`. The same `TransfermarktSource` interface is what the post-July 2026 scraper will implement. Model training and the Next.js app are still ahead.
+That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `--audit` prints club coverage, missing fees, and contract-month fill. Normalized Parquet lands in `data/raw/tm/`.
+
+For post-July 2026 MLS windows, scrape competition transfer tables or the ~30 club detailed squad pages (no per-player crawls). HTML is cached under `data/raw/tm/html_cache/YYYY-MM-DD/`. Default transport is a warm Playwright session (httpx/auto still available):
+
+```bash
+# Weekly during transfer windows (Jan–Apr, Jul–Aug); monthly otherwise
+uv run --directory pipeline python -m ingest tm scrape --mode transfers --audit -v
+
+# Quarterly / post-window market values + contract expiry (~30 requests)
+uv run --directory pipeline python -m ingest tm scrape --mode valuations --audit -v
+
+# One-time for Playwright fallback: uv run --directory pipeline playwright install chromium
+# If AWS WAF / cookie consent blocks headless Chromium, use a visible window once
+# (Accept & continue is clicked automatically; cookies are saved for later runs):
+uv run --directory pipeline python -m ingest tm scrape --mode transfers \
+  --transport playwright --headed --no-cache --timeout 120 --audit -v
+```
+
+Model training and the Next.js app are still ahead.

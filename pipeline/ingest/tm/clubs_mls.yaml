@@ -1,0 +1,94 @@
+# Static MLS1 club registry for S1-03 squad URLs.
+# Source: Transfermarkt verein ids (salimt/football-datasets team_details, MLS1).
+# Update when MLS adds or relocates a club; do not discover via crawl.
+clubs:
+  - tm_club_id: "51663"
+    slug: atlanta-united-fc
+    name: Atlanta United FC
+  - tm_club_id: "72309"
+    slug: austin-fc
+    name: Austin FC
+  - tm_club_id: "4078"
+    slug: club-de-foot-montreal
+    name: CF Montréal
+  - tm_club_id: "78435"
+    slug: charlotte-fc
+    name: Charlotte FC
+  - tm_club_id: "432"
+    slug: chicago-fire-fc
+    name: Chicago Fire FC
+  - tm_club_id: "51772"
+    slug: fc-cincinnati
+    name: FC Cincinnati
+  - tm_club_id: "1247"
+    slug: colorado-rapids
+    name: Colorado Rapids
+  - tm_club_id: "813"
+    slug: columbus-crew-sc
+    name: Columbus Crew
+  - tm_club_id: "2440"
+    slug: d-c-united
+    name: D.C. United
+  - tm_club_id: "8816"
+    slug: fc-dallas
+    name: FC Dallas
+  - tm_club_id: "9168"
+    slug: houston-dynamo-fc
+    name: Houston Dynamo FC
+  - tm_club_id: "69261"
+    slug: inter-miami-cf
+    name: Inter Miami CF
+  - tm_club_id: "1061"
+    slug: los-angeles-galaxy
+    name: Los Angeles Galaxy
+  - tm_club_id: "51828"
+    slug: los-angeles-fc
+    name: Los Angeles FC
+  - tm_club_id: "56089"
+    slug: minnesota-united-fc
+    name: Minnesota United FC
+  - tm_club_id: "63966"
+    slug: nashville-sc
+    name: Nashville SC
+  - tm_club_id: "626"
+    slug: new-england-revolution
+    name: New England Revolution
+  - tm_club_id: "40058"
+    slug: new-york-city-fc
+    name: New York City FC
+  - tm_club_id: "623"
+    slug: new-york-red-bulls
+    name: New York Red Bulls
+  - tm_club_id: "45604"
+    slug: orlando-city-sc
+    name: Orlando City SC
+  - tm_club_id: "25467"
+    slug: philadelphia-union
+    name: Philadelphia Union
+  - tm_club_id: "4291"
+    slug: portland-timbers
+    name: Portland Timbers
+  - tm_club_id: "6643"
+    slug: real-salt-lake-city
+    name: Real Salt Lake City
+  - tm_club_id: "114977"
+    slug: san-diego-fc
+    name: San Diego FC
+  - tm_club_id: "218"
+    slug: san-jose-earthquakes
+    name: San Jose Earthquakes
+  - tm_club_id: "9636"
+    slug: seattle-sounders-fc
+    name: Seattle Sounders FC
+  - tm_club_id: "4284"
+    slug: sporting-kansas-city
+    name: Sporting Kansas City
+  - tm_club_id: "82686"
+    slug: st-louis-city-sc
+    name: St. Louis CITY SC
+  - tm_club_id: "11141"
+    slug: toronto-fc
+    name: Toronto FC
+  - tm_club_id: "6321"
+    slug: vancouver-whitecaps-fc
+    name: Vancouver Whitecaps FC

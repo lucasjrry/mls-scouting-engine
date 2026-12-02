@@ -1,8 +1,10 @@
 """Storage interface for Transfermarkt extracts.
 
 DuckDBTransfermarktSource implements this for the July 2026 snapshot.
-The S1-03 scraper implements the same four methods. Callers write Parquet
-from the frames and do not import DuckDB or Playwright.
+ScrapedTransfermarktSource implements the same four methods via
+BeautifulSoup parsers and a warm Playwright session (httpx optional).
+Callers write Parquet from the frames and do not import DuckDB, httpx,
+or Playwright.
 """
 
 from __future__ import annotations

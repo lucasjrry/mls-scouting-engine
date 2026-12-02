@@ -22,7 +22,7 @@ Install a library in the sprint that first uses it, with `uv` for Python. Do not
 - Python 3.12, managed with `uv`.
 - `itscalledsoccer` for the American Soccer Analysis v1 API.
 - `duckdb` for local Parquet and Transfermarkt snapshot queries.
-- `playwright` and `beautifulsoup4` for Transfermarkt window updates after July 2026, behind a swappable storage adapter (DuckDB snapshots and the browser adapter implement the same read interface).
+- `beautifulsoup4` parsers plus a warm `playwright` browser session (default) for Transfermarkt window updates after July 2026 (MLS competition transfers and club `plus/1` squad pages); `httpx` remains an optional transport. Both adapters implement the same `TransfermarktSource` read interface as the DuckDB snapshot reader.
 - PostgreSQL schemas `core`, `facts`, and `ml`.
 
 ### Entity resolution
