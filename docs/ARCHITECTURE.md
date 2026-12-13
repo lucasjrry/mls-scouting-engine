@@ -29,7 +29,7 @@ Payloads are validated with Pydantic at the boundary. Field names are the wareho
 
 Fitting happens offline in `pipeline/` for a declared prediction season `T`, and is tracked in local MLflow.
 
-- **Potential.** LightGBM quantile regression at P10, P50, and P90 for U21 goals-added trajectory. Features use rolling 365-day per-90 rates.
+- **Potential.** LightGBM quantile regression at P10, P50, and P90 for U21 goals-added trajectory. Features use rolling 365-day per-90 rates. ASA has no match dates, so that window is the previous season: `ml.feat_player_season.season` is the as-of season `T`, and the rates describe `T - 1`. Players under 450 minutes are shrunk toward a positional prior fit on `season < T`.
 - **Ex-ante fee.** XGBoost regression of transfer fee from information knowable before the transfer timestamp.
 - **Ex-post grade.** Surplus after the fact, using the fee, the resale delta, and MLS roster economics: MLSPA guaranteed compensation and `roster_designation` (U22 Initiative, Homegrown, DP, TAM). A cheap fee that consumes a Designated Player slot is not graded like a U22 Initiative signing.
 - **Explanations.** SHAP values are computed in the batch job and stored as JSONB on the prediction row.

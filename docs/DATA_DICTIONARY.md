@@ -67,6 +67,10 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 | `transfer_date` | Date the fee was agreed. Ex-ante features must be knowable before this instant. |
 | `as_of_date` | Date a market value or months-remaining figure was observed. |
 
+## Feature store
+
+`ml.feat_player_season` is the season-ahead feature table. `season` is the as-of season `T`. `feature_season` is `T - 1`. `goals_added_per_90_raw` is the unshrunk rate. `goals_added_per_90` equals that raw rate at 450 minutes or more, and otherwise blends it with `prior_goals_added_per_90`. The same pair of columns exists for each goals-added action. `shrunk` is true when the total rate was blended. xPass is not in this table.
+
 ## ML outputs
 
 Grain: one `player_id`, one `competition_id`, one `prediction_season`.

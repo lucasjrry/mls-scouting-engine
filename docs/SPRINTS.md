@@ -30,7 +30,7 @@ Acceptance:
 
 Acceptance:
 
-- Rolling 365-day per-90 rates are built only from seasons available at the feature as-of date.
+- Rolling per-90 rates are built only from seasons available at the feature as-of date. ASA goals-added is a player-club-season total, so the v1 window is the previous season. Game-level form is a later pull, not part of this sprint.
 - Players under 450 minutes are shrunk toward a positional prior fit on `season < T`.
 - LightGBM writes `pred_g_plus_p10`, `pred_g_plus_p50`, and `pred_g_plus_p90` for U21 players.
 - A test fails if any training row has `season >= T` or any validation row has `season != T`.
