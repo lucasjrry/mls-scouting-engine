@@ -73,15 +73,17 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 
 `age_years` is the player's age on July 1 of `feature_season`. `age_curve_per_90` is the expected raw per-90 for that competition, entity, position, and age, fit on seasons before `T`. `age_curve_delta` is the shrunk per-90 minus that curve. `mls_minutes` and `mlsnp_minutes` are regular-season minutes in `feature_season`; the `_prev` columns are the season before that, and `_velocity` is the difference. A competition-season with no regular-season rows leaves that side null, and the velocity is null when either side is null. A player who did not appear in a season that has rows is stored as 0, including a debut that skipped MLS NEXT Pro. MLS NEXT Pro is its own minutes series, not a required path into MLS.
 
+The U21 trajectory fit reads this table and does not write predictions. For an outfield row with `age_years` of 21 or under, horizon 1 is raw `goals_added_per_90` in the same competition during `season`, and horizon 2 is that rate during `season + 1`. The label is kept only when that future season has at least 450 minutes. For prediction season `T`, training labels are realized before `T` and validation rows have `season = T`. Goalkeepers are not in this fit.
+
 ## ML outputs
 
 Grain: one `player_id`, one `competition_id`, one `prediction_season`.
 
 | Field | Meaning |
 | --- | --- |
-| `pred_g_plus_p10` | LightGBM P10 prediction of future goals added. |
-| `pred_g_plus_p50` | LightGBM P50 prediction of future goals added. |
-| `pred_g_plus_p90` | LightGBM P90 prediction of future goals added. |
+| `pred_g_plus_p10` | LightGBM P10 prediction of future goals added. Written by the scoring job, not by training. |
+| `pred_g_plus_p50` | LightGBM P50 prediction of future goals added. Written by the scoring job, not by training. |
+| `pred_g_plus_p90` | LightGBM P90 prediction of future goals added. Written by the scoring job, not by training. |
 | `upside_score` | Spread of upside, derived from `pred_g_plus_p90` versus `pred_g_plus_p50`. |
 | `ex_ante_surplus_eur` | XGBoost fair fee minus observed `fee_eur`, in euros. Positive means the buyer paid less than the model fee. |
 | `ex_post_grade` | Grade after the window closes, combining `ex_ante_surplus_eur`, resale delta, `guaranteed_compensation`, and `roster_designation`. |
