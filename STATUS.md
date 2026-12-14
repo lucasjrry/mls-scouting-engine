@@ -18,6 +18,7 @@ Phase 2 / Sprint 2. S2-03 is complete. Next is S2-04.
 
 ### Sprint 2 — Feature Store & U21 Trajectory ML (Weeks 3–4)
 - **S2-04.** Batch scoring job writing `upside_score` and pre-computed SHAP feature attributions (`JSONB`) to `ml.pred_player_potential`.
+- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap.
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -42,6 +43,10 @@ Phase 2 / Sprint 2. S2-03 is complete. Next is S2-04.
 
 - **Union snapshot and scrape Parquet into `facts`.** S1-05 keeps them in separate raw roots (`source=duckdb` and `source=scrape/as_of=<date>`). The load that unions them, deduped on player, date, and clubs, is still ahead. Needed before resale-delta / trajectory features rely on scrape-era market-value changes. Fits naturally before or beside Sprint 3 ex-ante/ex-post work.
 - **In-season form from ASA game rows.** Goals-added in `facts` is one total per player, club, and season. That season snapshot is the v1 feature for a preseason ranking. A true trailing form window needs a later pull with `split_by_games` joined to game dates. Worth doing once ratings should move during the season, not before the first trajectory model.
+- **Playing time, then production.** The v1 label exists only when the player later plays at least 450 minutes in the same competition, so a player who loses the role or changes leagues drops out of the sample. A later model can predict that minutes threshold, then goals-added per 90 given they clear it.
+- **MLS outcomes for MLS NEXT Pro rows.** Same-competition goals added is the v1 target. Only 146 MLS NEXT Pro U21s later played 450 MLS minutes, which is too thin for a senior-production label. Revisit once that promoted sample is large enough.
+- **xPass on the feature row.** xPass is already in `facts` and is not a trajectory feature. A later refit can add per-90 xPass beside goals added.
+- **Goalkeeper quantiles.** MLS U21 keepers do not have enough 450-minute labels for a separate P10, P50, and P90 fit. Outfield-only stays the model until that sample grows.
 - League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows.
 - CONCACAF Champions Cup and Leagues Cup minutes/performance integration into workload and trajectory features.
 - MLS NEXT Pro (`MNP3`) Transfermarkt scrape (S1-03 is MLS1-only).
