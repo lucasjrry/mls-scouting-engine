@@ -41,17 +41,32 @@ feat_player_season = Table(
     ],
     Column("prior_goals_added_per_90", Double),
     Column("shrunk", Boolean),
+    Column("age_years", Integer),
+    Column("age_curve_per_90", Double),
+    Column("age_curve_delta", Double),
+    Column("mls_minutes", Integer),
+    Column("mls_minutes_prev", Integer),
+    Column("mls_minutes_velocity", Integer),
+    Column("mlsnp_minutes", Integer),
+    Column("mlsnp_minutes_prev", Integer),
+    Column("mlsnp_minutes_velocity", Integer),
     schema="ml",
 )
 
 
-def migration_path() -> Path:
-    return repo_root() / "infra" / "migrations" / "002_feat_player_season.sql"
+def migration_paths() -> list[Path]:
+    root = repo_root() / "infra" / "migrations"
+    return [
+        root / "002_feat_player_season.sql",
+        root / "003_feat_trajectory.sql",
+    ]
 
 
 def apply_feature_ddl(engine: Engine) -> None:
-    """Create ml.feat_player_season. An existing table is left in place."""
-    statements = sql_statements(migration_path().read_text(encoding="utf-8"))
+    """Create the feature table and add trajectory columns. Existing rows stay."""
+    statements: list[str] = []
+    for path in migration_paths():
+        statements.extend(sql_statements(path.read_text(encoding="utf-8")))
     with engine.begin() as conn:
         for statement in statements:
             conn.execute(text(statement))
@@ -73,7 +88,7 @@ def load_features(database_url: str | None = None) -> int:
 
 def read_season_stats(engine: Engine) -> pl.DataFrame:
     """Regular-season rows that already carry a canonical player id."""
-    columns = [
+    names = [
         "player_id",
         "competition_id",
         "entity",
@@ -82,18 +97,24 @@ def read_season_stats(engine: Engine) -> pl.DataFrame:
         "general_position",
         "minutes",
         *RATE_METRICS,
+        "birth_date",
+    ]
+    selected = [
+        f"s.{name} AS {name}" if name != "birth_date" else "p.birth_date AS birth_date"
+        for name in names
     ]
     query = f"""
-        SELECT {", ".join(columns)}
-        FROM facts.fact_player_season_stats
-        WHERE player_id IS NOT NULL
-            AND stage_name = 'Regular Season'
+        SELECT {", ".join(selected)}
+        FROM facts.fact_player_season_stats AS s
+        LEFT JOIN core.dim_players AS p ON p.player_id = s.player_id
+        WHERE s.player_id IS NOT NULL
+            AND s.stage_name = 'Regular Season'
     """
     with engine.connect() as conn:
         result = conn.execute(text(query))
         rows = result.mappings().all()
     if not rows:
-        return pl.DataFrame(schema={name: pl.Utf8 for name in columns})
+        return pl.DataFrame(schema={name: pl.Utf8 for name in names})
     return pl.DataFrame([dict(row) for row in rows])
 
 
@@ -101,7 +122,9 @@ def _upsert_features(conn: Connection, features: pl.DataFrame) -> int:
     if features.is_empty():
         return 0
     rows = _records(features)
-    update_cols = [column.name for column in feat_player_season.columns if column.name not in FEATURE_KEY]
+    update_cols = [
+        column.name for column in feat_player_season.columns if column.name not in FEATURE_KEY
+    ]
     for start in range(0, len(rows), CHUNK_SIZE):
         batch = rows[start : start + CHUNK_SIZE]
         stmt = pg_insert(feat_player_season).values(batch)

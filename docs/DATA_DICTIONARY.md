@@ -71,6 +71,8 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 
 `ml.feat_player_season` is the season-ahead feature table. `season` is the as-of season `T`. `feature_season` is `T - 1`. `goals_added_per_90_raw` is the unshrunk rate. `goals_added_per_90` equals that raw rate at 450 minutes or more, and otherwise blends it with `prior_goals_added_per_90`. The same pair of columns exists for each goals-added action. `shrunk` is true when the total rate was blended. xPass is not in this table.
 
+`age_years` is the player's age on July 1 of `feature_season`. `age_curve_per_90` is the expected raw per-90 for that competition, entity, position, and age, fit on seasons before `T`. `age_curve_delta` is the shrunk per-90 minus that curve. `mls_minutes` and `mlsnp_minutes` are regular-season minutes in `feature_season`; the `_prev` columns are the season before that, and `_velocity` is the difference. A competition-season with no regular-season rows leaves that side null, and the velocity is null when either side is null. A player who did not appear in a season that has rows is stored as 0, including a debut that skipped MLS NEXT Pro. MLS NEXT Pro is its own minutes series, not a required path into MLS.
+
 ## ML outputs
 
 Grain: one `player_id`, one `competition_id`, one `prediction_season`.
