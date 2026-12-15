@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2. S2-03 is complete. Next is S2-04.
+Phase 2 / Sprint 2. S2-04 is complete. Next is S2-05.
 
 ## In Progress
 
@@ -12,13 +12,12 @@ Phase 2 / Sprint 2. S2-03 is complete. Next is S2-04.
 
 ## Up Next
 
-- **S2-04.** Batch scoring job writing `upside_score` and pre-computed SHAP feature attributions (`JSONB`) to `ml.pred_player_potential`.
+- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap.
 
 ## Backlog (Planned Sprints 2–5 Deliverables)
 
 ### Sprint 2 — Feature Store & U21 Trajectory ML (Weeks 3–4)
-- **S2-04.** Batch scoring job writing `upside_score` and pre-computed SHAP feature attributions (`JSONB`) to `ml.pred_player_potential`.
-- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap.
+- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap. The stored table has three crossed rows (P90 below P50), so those scores are negative until this lands.
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -54,7 +53,11 @@ Phase 2 / Sprint 2. S2-03 is complete. Next is S2-04.
 
 ## Completed
 
-- **S2-03.** LightGBM quantile regression for U21 outfield trajectory. For an as-of row in season `T`, horizon 1 is raw goals-added per 90 in that same competition during `T`, and horizon 2 is that rate during `T + 1`. The label requires at least 450 minutes in the future season. Players older than 21 and goalkeepers are left out. Training labels are realized before `T`; validation rows are `season = T`. The walk-forward logged 12 MLflow runs: horizon 1 for 2020–2026 and horizon 2 for 2021–2025. Held-out median pinball stayed between 0.024 and 0.031 goals added per 90. The 2026 one-year backtest used 1,103 training rows and 326 validation rows. Predictions are not written to `ml.pred_player_potential` yet. CLI: `uv run python -m potential`.
+- **Birth-year classes.** The scouting pool is a birth class, not age on July 1. `birth_year` is the calendar year of birth. A stored season is the year that season ends, and the oldest class is `season - 23`, the players who turn 23 during that year. The 2027 season's oldest class is 2004. The European 2027/28 season ends in 2028 and will be stored as 2028, so its oldest class will be 2005. Missing birth years stay out. `birth_year` is stored on the feature row and the forecast, and it is not a model input. `age_years` remains the July 1 age used by the age curve. The same cutoff is used for training and scoring. The reload kept 11,617 feature rows. The rescore wrote 4,444 forecasts for 2020–2027, including 851 for 2027 (226 MLS, 625 MLS NEXT Pro). The 2004 class in that season is 163 players, and the 2007 class is 139. The walk-forward was logged again: horizon 1 for 2020–2026 and horizon 2 for 2021–2025. Held-out median pinball was between 0.022 and 0.028 goals added per 90. The 2026 one-year run used 1,267 training rows and 361 validation rows, with median pinball 0.026.
+
+- **S2-04.** Horizon-1 scores in `ml.pred_player_potential`. For each as-of season that has earlier labels, the job refits P10, P50, and P90 on horizon-1 labels realized before that season, then scores every U21 outfield row, including players who never reach 450 minutes afterward. Goalkeeper-entity rows and ages over 21 are omitted. `upside_score` is `pred_g_plus_p90 - pred_g_plus_p50` and is not clipped. P50 SHAP is stored as JSONB: `model` `"p50"`, `base_value`, and every model input with `name`, `value` (null when missing), and `shap`, sorted by absolute SHAP. Horizon 2 stays in the MLflow backtest. The quantiles are not calibrated. The load wrote 3,946 rows for prediction seasons 2020–2027, including 761 rows for 2027, which has features and no realized label. One row has a negative upside because the independent fits crossed. A second load wrote the same 3,946 rows. The age cap in this load was later replaced by the birth-year class. CLI: `uv run python -m potential score`.
+
+- **S2-03.** LightGBM quantile regression for U21 outfield trajectory. For an as-of row in season `T`, horizon 1 is raw goals-added per 90 in that same competition during `T`, and horizon 2 is that rate during `T + 1`. The label requires at least 450 minutes in the future season. Players older than 21 and goalkeepers are left out. Training labels are realized before `T`; validation rows are `season = T`. The walk-forward logged 12 MLflow runs: horizon 1 for 2020–2026 and horizon 2 for 2021–2025. Held-out median pinball stayed between 0.024 and 0.031 goals added per 90. The 2026 one-year backtest used 1,103 training rows and 326 validation rows. The backtest does not write `ml.pred_player_potential`. CLI: `uv run python -m potential`.
 
 - **S2-02.** Age-curve delta and minutes velocity on `ml.feat_player_season`. `age_years` is the age on July 1 of the feature season. `age_curve_per_90` is a quadratic of raw goals-added per 90 on age, fit for each competition, entity, and position on seasons before `T` and on players with at least 450 minutes. Thin samples fall back to the position mean, then the competition mean. `age_curve_delta` is the shrunk per-90 minus that curve. `mls_minutes_velocity` is the change in MLS regular-season minutes from the previous season, including debuts that skipped MLS NEXT Pro. `mlsnp_minutes_velocity` is the same difference for MLS NEXT Pro. A competition-season with no regular-season rows stays null, so only a player missing from an observed season is stored as 0. MLS NEXT Pro has no rows before 2022: those 2,619 feature rows keep null MLS NEXT Pro minutes, and all 1,519 feature-season-2022 rows keep a null MLS NEXT Pro velocity. The reload kept 11,617 rows. All 608 rows whose feature season is 2018 have a null MLS velocity. 11,391 rows have an age. CLI remains `uv run python -m features`.
 

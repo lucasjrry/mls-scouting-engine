@@ -1,4 +1,4 @@
-"""Fit the U21 outfield quantile backtest and log it in local MLflow."""
+"""Fit the outfield quantile backtest, or write horizon-1 scores."""
 
 from __future__ import annotations
 
@@ -12,13 +12,21 @@ os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
 
 from sqlalchemy.exc import OperationalError
 
+from potential.store import load_predictions
 from potential.train import read_features, walk_forward
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m potential",
-        description="Walk-forward U21 outfield quantile models, logged in local MLflow.",
+        description="Walk-forward birth-class quantile backtest, or score horizon-1 potential.",
+    )
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="backtest",
+        choices=["backtest", "score"],
+        help="backtest logs MLflow runs; score writes ml.pred_player_potential",
     )
     parser.add_argument("--database-url", default=None)
     parser.add_argument("--tracking-uri", default=None)
@@ -36,11 +44,17 @@ def main(argv: list[str] | None = None) -> int:
     if not args.verbose:
         logging.getLogger("mlflow").setLevel(logging.ERROR)
     try:
-        features = read_features(args.database_url)
-        summaries = walk_forward(features, tracking_uri=args.tracking_uri)
+        if args.command == "score":
+            count = load_predictions(args.database_url)
+        else:
+            features = read_features(args.database_url)
+            summaries = walk_forward(features, tracking_uri=args.tracking_uri)
     except (FileNotFoundError, RuntimeError, ValueError, OperationalError) as exc:
         print(str(exc).splitlines()[0], file=sys.stderr)
         return 1
+    if args.command == "score":
+        print(f"Scored rows={count}")
+        return 0
     for row in summaries:
         pinball = row["pinball"][0.5]
         print(

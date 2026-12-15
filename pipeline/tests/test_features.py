@@ -190,6 +190,7 @@ def test_age_curve_follows_age_and_ignores_the_as_of_season():
     after = build_features(leaked).filter(pl.col("season") == 2025)
     youngest = _row(before, "age-18")
     assert youngest["age_years"] == 18
+    assert youngest["birth_year"] == 2006
     assert youngest["age_curve_per_90"] == pytest.approx(1.8)
     assert youngest["age_curve_delta"] == pytest.approx(0.0)
     assert _row(after, "age-18")["age_curve_per_90"] == pytest.approx(youngest["age_curve_per_90"])
@@ -227,6 +228,7 @@ def test_sparse_position_uses_the_position_mean():
 def test_missing_birth_date_leaves_age_and_delta_null():
     row = _row(build_features(pl.DataFrame([_stat()])), "p1")
     assert row["age_years"] is None
+    assert row["birth_year"] is None
     assert row["age_curve_per_90"] is None
     assert row["age_curve_delta"] is None
 

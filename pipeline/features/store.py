@@ -42,6 +42,7 @@ feat_player_season = Table(
     Column("prior_goals_added_per_90", Double),
     Column("shrunk", Boolean),
     Column("age_years", Integer),
+    Column("birth_year", Integer),
     Column("age_curve_per_90", Double),
     Column("age_curve_delta", Double),
     Column("mls_minutes", Integer),
@@ -59,6 +60,7 @@ def migration_paths() -> list[Path]:
     return [
         root / "002_feat_player_season.sql",
         root / "003_feat_trajectory.sql",
+        root / "005_birth_year.sql",
     ]
 
 

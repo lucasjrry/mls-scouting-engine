@@ -18,6 +18,7 @@ dependencies = [
     "pyyaml>=6.0.4",
     "rapidfuzz>=3.14",
     "scikit-learn>=1.10.0",
+    "shap>=0.54.1",
     "sqlalchemy>=2",
     "tzdata>=2026.6",
     "unidecode>=1.4.0",

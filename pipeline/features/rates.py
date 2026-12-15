@@ -151,6 +151,7 @@ def _feature_schema() -> dict[str, pl.DataType]:
     schema["prior_goals_added_per_90"] = pl.Float64
     schema["shrunk"] = pl.Boolean
     schema["age_years"] = pl.Int64
+    schema["birth_year"] = pl.Int64
     schema["age_curve_per_90"] = pl.Float64
     schema["age_curve_delta"] = pl.Float64
     schema["mls_minutes"] = pl.Int64
@@ -204,6 +205,9 @@ def _attach_trajectory(
     aged = _with_age(seasons.join(births, on="player_id", how="left"), "season")
     features = features.join(births, on="player_id", how="left")
     features = _with_age(features, "feature_season")
+    features = features.with_columns(
+        pl.col("birth_date").dt.year().cast(pl.Int64).alias("birth_year")
+    )
     features = _attach_age_curve(features, aged)
     return _attach_minutes(features, seasons).drop("birth_date", strict=False)
 

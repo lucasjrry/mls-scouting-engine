@@ -1,4 +1,4 @@
-"""U21 outfield goals-added quantile models."""
+"""Outfield goals-added quantile models for a birth-year class."""
 
 from potential.dataset import build_labeled_frame, split_labeled
 

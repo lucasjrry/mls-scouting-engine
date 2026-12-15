@@ -71,20 +71,21 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 
 `ml.feat_player_season` is the season-ahead feature table. `season` is the as-of season `T`. `feature_season` is `T - 1`. `goals_added_per_90_raw` is the unshrunk rate. `goals_added_per_90` equals that raw rate at 450 minutes or more, and otherwise blends it with `prior_goals_added_per_90`. The same pair of columns exists for each goals-added action. `shrunk` is true when the total rate was blended. xPass is not in this table.
 
-`age_years` is the player's age on July 1 of `feature_season`. `age_curve_per_90` is the expected raw per-90 for that competition, entity, position, and age, fit on seasons before `T`. `age_curve_delta` is the shrunk per-90 minus that curve. `mls_minutes` and `mlsnp_minutes` are regular-season minutes in `feature_season`; the `_prev` columns are the season before that, and `_velocity` is the difference. A competition-season with no regular-season rows leaves that side null, and the velocity is null when either side is null. A player who did not appear in a season that has rows is stored as 0, including a debut that skipped MLS NEXT Pro. MLS NEXT Pro is its own minutes series, not a required path into MLS.
+`age_years` is the player's age on July 1 of `feature_season`. `birth_year` is the calendar year of the birth date and is the scouting class. It is not a model input. `age_curve_per_90` is the expected raw per-90 for that competition, entity, position, and age, fit on seasons before `T`. `age_curve_delta` is the shrunk per-90 minus that curve. `mls_minutes` and `mlsnp_minutes` are regular-season minutes in `feature_season`; the `_prev` columns are the season before that, and `_velocity` is the difference. A competition-season with no regular-season rows leaves that side null, and the velocity is null when either side is null. A player who did not appear in a season that has rows is stored as 0, including a debut that skipped MLS NEXT Pro. MLS NEXT Pro is its own minutes series, not a required path into MLS.
 
-The U21 trajectory fit reads this table and does not write predictions. For an outfield row with `age_years` of 21 or under, horizon 1 is raw `goals_added_per_90` in the same competition during `season`, and horizon 2 is that rate during `season + 1`. The label is kept only when that future season has at least 450 minutes. For prediction season `T`, training labels are realized before `T` and validation rows have `season = T`. Goalkeepers are not in this fit.
+The trajectory backtest reads this table and does not write predictions. A stored `season` is the year that season ends. The pool is every outfield row whose `birth_year` is at least `season - 23`, so the oldest class turns 23 during that year. The 2027 season ends in 2027 and its oldest class is 2004. The European 2027/28 season ends in 2028 and will be stored as 2028, which moves the oldest class to 2005. A missing birth year stays out. Horizon 1 is raw `goals_added_per_90` in the same competition during `season`, and horizon 2 is that rate during `season + 1`. The label is kept only when that future season has at least 450 minutes. For prediction season `T`, training labels are realized before `T` and validation rows have `season = T`. Goalkeepers are not in this fit. The stored forecast is horizon 1 only. Horizon 2 stays in the MLflow backtest.
 
 ## ML outputs
 
-Grain: one `player_id`, one `competition_id`, one `prediction_season`.
+Grain: one `player_id`, one `competition_id`, one `prediction_season`. That row is the one-year forecast: goals-added per 90 in the same competition during `prediction_season`. `prediction_season` is the feature row's as-of season. The scoring job writes every in-class outfield row for that season, including players who never reach 450 minutes afterward, and stores that row's `birth_year`. Goalkeepers and birth years older than `prediction_season - 23` are omitted. A missing birth year stays out. The three quantiles are independent raw fits. They are not calibrated, and `P10 ≤ P50 ≤ P90` is not enforced.
 
 | Field | Meaning |
 | --- | --- |
-| `pred_g_plus_p10` | LightGBM P10 prediction of future goals added. Written by the scoring job, not by training. |
-| `pred_g_plus_p50` | LightGBM P50 prediction of future goals added. Written by the scoring job, not by training. |
-| `pred_g_plus_p90` | LightGBM P90 prediction of future goals added. Written by the scoring job, not by training. |
-| `upside_score` | Spread of upside, derived from `pred_g_plus_p90` versus `pred_g_plus_p50`. |
+| `birth_year` | Calendar birth class copied from the feature row. Players in the same year are the comparison group. |
+| `pred_g_plus_p10` | LightGBM P10 of horizon-1 goals added per 90. Written by the scoring job, not by training. |
+| `pred_g_plus_p50` | LightGBM P50 of horizon-1 goals added per 90. Written by the scoring job, not by training. |
+| `pred_g_plus_p90` | LightGBM P90 of horizon-1 goals added per 90. Written by the scoring job, not by training. |
+| `upside_score` | `pred_g_plus_p90 - pred_g_plus_p50`. Independent fits can cross, so the score can be negative until calibration. |
 | `ex_ante_surplus_eur` | XGBoost fair fee minus observed `fee_eur`, in euros. Positive means the buyer paid less than the model fee. |
 | `ex_post_grade` | Grade after the window closes, combining `ex_ante_surplus_eur`, resale delta, `guaranteed_compensation`, and `roster_designation`. |
-| `shap_explanation` | Precomputed SHAP payload as JSONB. Written by the batch job, never by the API. |
+| `shap_explanation` | Precomputed P50 SHAP payload as JSONB. Written by the batch job, never by the API. One object: `model` is `"p50"`, `base_value` is the explainer's expected value, and `features` lists every model input with `name`, the row's `value` (`null` when missing), and `shap`, sorted by absolute SHAP descending. |

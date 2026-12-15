@@ -1,4 +1,4 @@
-"""Walk-forward LightGBM quantile fits for U21 outfield trajectory."""
+"""Walk-forward LightGBM quantile fits for the outfield birth-year class."""
 
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ READ_COLUMNS: tuple[str, ...] = tuple(
             "entity",
             "season",
             "feature_season",
+            "birth_year",
             "goals_added_per_90_raw",
             *FEATURE_COLUMNS,
         ]
@@ -101,6 +102,23 @@ def walk_forward(
     return summaries
 
 
+def fit_quantiles(
+    train: pl.DataFrame,
+) -> tuple[dict[float, lgb.Booster], dict[str, pd.Index]]:
+    """Fit P10, P50, and P90 on labels already realized before the prediction season.
+
+    Same split and tree settings as the backtest. Nothing is written to MLflow.
+    """
+    if train.is_empty():
+        raise ValueError("quantile fit needs training rows")
+    fit_frame, stop_frame = _stop_split(train)
+    categories = _categories(train)
+    boosters = {
+        alpha: _fit_one(fit_frame, stop_frame, categories, alpha) for alpha in QUANTILES
+    }
+    return boosters, categories
+
+
 def fit_horizon(
     train: pl.DataFrame,
     validation: pl.DataFrame,
@@ -110,8 +128,8 @@ def fit_horizon(
     tracking_uri: str,
 ) -> dict[str, Any]:
     """Fit P10, P50, and P90. Pinball loss is scored on the validation rows."""
-    fit_frame, stop_frame = _stop_split(train)
-    categories = _categories(train)
+    _, stop_frame = _stop_split(train)
+    boosters, categories = fit_quantiles(train)
     val_matrix = _design(validation, categories)
     val_label = validation.get_column(LABEL_COLUMN).to_numpy()
     train_matrix = _design(train, categories)
@@ -136,7 +154,7 @@ def fit_horizon(
             }
         )
         for alpha in QUANTILES:
-            booster = _fit_one(fit_frame, stop_frame, categories, alpha)
+            booster = boosters[alpha]
             predicted = booster.predict(val_matrix)
             loss = float(mean_pinball_loss(val_label, predicted, alpha=alpha))
             name = f"p{int(alpha * 100)}"
@@ -179,6 +197,7 @@ def _read_schema() -> dict[str, pl.DataType]:
         "feature_season",
         "minutes",
         "age_years",
+        "birth_year",
         "mls_minutes",
         "mls_minutes_prev",
         "mls_minutes_velocity",

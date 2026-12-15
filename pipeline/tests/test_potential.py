@@ -1,13 +1,23 @@
-"""In-memory checks for the U21 quantile split. No Postgres."""
+"""In-memory checks for the U21 quantile split and horizon-1 scores. No Postgres."""
 
 from __future__ import annotations
+
+import json
 
 import polars as pl
 import pytest
 from sklearn.metrics import mean_pinball_loss
 
 from ingest.schemas import ACTION_COLUMN, OUTFIELD_ACTIONS
-from potential.dataset import LABEL_SEASON, build_labeled_frame, split_labeled
+from potential.dataset import (
+    FEATURE_COLUMNS,
+    LABEL_COLUMN,
+    LABEL_SEASON,
+    build_labeled_frame,
+    oldest_birth_year,
+    split_labeled,
+)
+from potential.score import horizon_one_training, score_season, scoring_rows
 from potential.train import fit_horizon
 
 
@@ -60,6 +70,91 @@ def test_pinball_is_scored_on_the_validation_rows_only(tmp_path):
         )
         assert fitted["pinball"][alpha] == pytest.approx(expected)
         assert fitted["pinball"][alpha] != pytest.approx(train_loss)
+
+
+def test_birth_class_follows_the_year_the_season_ends():
+    assert oldest_birth_year(2026) == 2003
+    assert oldest_birth_year(2027) == 2004
+    assert oldest_birth_year(2028) == 2005
+
+
+def test_scoring_keeps_the_oldest_class_and_drops_the_prior_one():
+    features = pl.DataFrame(
+        [
+            _row(player_id="class_2004", season=2027, age_years=23, birth_year=2004),
+            _row(player_id="class_2003", season=2027, age_years=24, birth_year=2003),
+            _row(player_id="undated", season=2027, age_years=18, birth_year=None),
+            _row(
+                player_id="keeper",
+                season=2027,
+                age_years=20,
+                birth_year=2006,
+                entity="goalkeeper",
+            ),
+        ]
+    )
+    ids = set(scoring_rows(features, 2027).get_column("player_id").to_list())
+    assert ids == {"class_2004"}
+
+
+def test_score_keeps_unlabeled_u21s_and_fits_only_earlier_labels():
+    features = _score_frame()
+    train = horizon_one_training(features, 2024)
+    assert train.filter(pl.col("season") >= 2024).is_empty()
+    assert train.filter(pl.col(LABEL_SEASON) >= 2024).is_empty()
+    assert set(train.get_column(LABEL_COLUMN).unique().to_list()) == {0.0}
+
+    scored = score_season(features, 2024)
+    ids = set(scored.get_column("player_id").to_list())
+    assert "keeper" not in ids
+    assert "veteran" not in ids
+    assert "prospect" in ids
+    prospect = scored.filter(pl.col("player_id") == "prospect").row(0, named=True)
+    assert prospect["upside_score"] == pytest.approx(
+        prospect["pred_g_plus_p90"] - prospect["pred_g_plus_p50"]
+    )
+
+
+def test_p50_shap_lists_every_feature_and_is_json():
+    scored = score_season(_score_frame(), 2024)
+    prospect = scored.filter(pl.col("player_id") == "prospect").row(0, named=True)
+    payload = json.loads(prospect["shap_explanation"])
+    encoded = json.dumps(payload, allow_nan=False)
+    assert json.loads(encoded)["model"] == "p50"
+    features = payload["features"]
+    assert len(features) == len(FEATURE_COLUMNS)
+    assert {item["name"] for item in features} == set(FEATURE_COLUMNS)
+    weights = [abs(item["shap"] or 0.0) for item in features]
+    assert weights == sorted(weights, reverse=True)
+    curve = next(item for item in features if item["name"] == "age_curve_delta")
+    assert curve["value"] is None
+
+
+def _score_frame() -> pl.DataFrame:
+    rows: list[dict[str, object]] = []
+    for index in range(40):
+        player_id = f"fit-{index}"
+        for season, age in ((2022, 19), (2023, 20), (2024, 21), (2025, 22)):
+            rows.append(
+                _row(
+                    player_id=player_id,
+                    season=season,
+                    age_years=age,
+                    goals_added_per_90_raw=0.0 if season < 2025 else 5.0,
+                )
+            )
+    rows.append(
+        _row(
+            player_id="prospect",
+            season=2024,
+            age_years=19,
+            minutes=100,
+            age_curve_delta=None,
+        )
+    )
+    rows.append(_row(player_id="keeper", season=2024, age_years=20, entity="goalkeeper"))
+    rows.append(_row(player_id="veteran", season=2024, age_years=30))
+    return pl.DataFrame(rows)
 
 
 def _split_constant_labels() -> tuple[pl.DataFrame, pl.DataFrame]:
@@ -135,4 +230,7 @@ def _row(**overrides: object) -> dict[str, object]:
     row.update(overrides)
     if "feature_season" not in overrides:
         row["feature_season"] = int(row["season"]) - 1
+    if "birth_year" not in overrides:
+        age = row["age_years"]
+        row["birth_year"] = None if age is None else int(row["season"]) - int(age)
     return row
