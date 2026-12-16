@@ -17,7 +17,7 @@ flowchart LR
 
 - American Soccer Analysis v1, via `itscalledsoccer`: `goals_added` and the dribbling, passing, receiving, shooting, and interrupting components, `xPass`, minutes, and MLSPA salaries.
 - Transfermarkt history from local Parquet, queried with `duckdb`: `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
-- Transfermarkt updates after July 2026 go through a polite HTML scrape (`beautifulsoup4` parsers) behind a warm `playwright` browser session by default; `httpx` remains an optional transport. Scrapes stay low-volume (MLS transfer tables + ~30 club detailed squad pages). That reader sits behind the same `TransfermarktSource` adapter as the DuckDB snapshot reader, so model code does not care which one filled the table.
+- Transfermarkt updates after July 2026 go through a polite HTML scrape (`beautifulsoup4` parsers) behind a warm `playwright` browser session by default; `httpx` remains an optional transport. The daily pull is the MLS latest-transfers page. The season In/Out tables and the ~30 club squad pages stay weekly. A profile page is pulled only for a player named that day, or by hand. That reader sits behind the same `TransfermarktSource` adapter as the DuckDB snapshot reader, so model code does not care which one filled the table.
 
 Payloads are validated with Pydantic at the boundary. Field names are the warehouse contract in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 
@@ -69,7 +69,7 @@ Source-shaped. Every resolved source id, including quarantined ones, has a `play
 - `fact_transfers` — `fee_eur`, `fee_kind`, clubs, date, `tm_market_value_eur`, and `contract_months_remaining`. Loaded from the DuckDB snapshot.
 - `fact_market_values` — `tm_market_value_eur` and valuation date. Loaded from the DuckDB snapshot.
 
-`contract_months_remaining` lives on `fact_transfers`. There is no `contracts` table. The union of scrape-day rows into these facts is still a later load.
+`contract_months_remaining` lives on `fact_transfers`. There is no `contracts` table. Daily latest-transfer rows load into `fact_transfers` before Sprint 3, and a club spell is the continuous stay derived from that log. The open spell is the current club. Squad-page market values are still a later load.
 
 Ex-post grading reads `fact_player_salaries` and `fact_transfers` together so cap designation and guaranteed compensation sit beside the fee and the later resale delta.
 

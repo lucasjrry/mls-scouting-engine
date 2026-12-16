@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01. Sprint 6 (career minutes outside MLS) is deferred until that transfer grading is written.
+Phase 2 / Sprint 2 is complete. Next is transfer freshness, TF-01, so MLS moves after the July 2026 snapshot accumulate before the fee model. Sprint 3 (S3-01) follows that. Sprint 6 stays deferred until the transfer grades are written.
 
 ## In Progress
 
@@ -12,9 +12,19 @@ Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01. Sprint 6 (career minute
 
 ## Up Next
 
-- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
+- **TF-01.** Parse the MLS latest-transfers page once a day into the existing transfer schema.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
+
+### Transfer freshness (before Sprint 3)
+
+The July 2026 snapshot cannot see a later move, and today's season In/Out scrape is manual and does not load `facts`. This runs first so each new window is in the warehouse before fee grading.
+
+- **TF-01.** Parse `/major-league-soccer/letztetransfers/wettbewerb/MLS1` into the existing transfer schema. Run once a day, year-round, on the current warm Playwright session. This is one page. The thirty squad-page valuation scrape stays on its own cadence.
+- **TF-02.** Load those rows into `facts.fact_transfers`. A real date from the latest page replaces a 1 July season proxy for the same player and clubs. The full season In/Out scrape stays a weekly reconciliation. Squad valuations stay weekly.
+- **TF-03.** Derive club spells from `facts.fact_transfers`. A spell is one continuous stay at one club: `player_id`, Transfermarkt club id and name, raw Transfermarkt competition id, mapped `competition_id` when the club is MLS or MLS NEXT Pro, start date, and end date. The end date is the next move. The latest spell has no end date and is the current club. A loan is its own spell. A move to no club closes the previous spell. A contract extension at the same club does not open one. Spells for one player do not overlap.
+- **TF-04.** On-demand profile scrape for one Transfermarkt player id. Run it for each player named on that day's latest-transfers page, and from a manual pull. Rebuild that player's spells, current market value, and contract expiry from the profile. A social post is only a reason to run the pull. The stored club and date stay Transfermarkt's.
+- **TF-05.** When the open spell is outside MLS, mark that player's forward MLS forecast as departed. The completed season row stays.
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -46,7 +56,7 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 
 ## Icebox / Future Ideas
 
-- **Union snapshot and scrape Parquet into `facts`.** S1-05 keeps them in separate raw roots (`source=duckdb` and `source=scrape/as_of=<date>`). The load that unions them, deduped on player, date, and clubs, is still ahead. Needed before resale-delta / trajectory features rely on scrape-era market-value changes. Fits naturally before or beside Sprint 3 ex-ante/ex-post work.
+- **Union squad-page market values into `facts`.** Transfer rows are TF-02. Squad valuations still land only under `source=scrape/as_of=<date>/`. The load that unions those value panels, deduped on player, date, and club, is still ahead. Needed before resale-delta features rely on scrape-era market-value changes.
 - **In-season form from ASA game rows.** Goals-added in `facts` is one total per player, club, and season. That season snapshot is the v1 feature for a preseason ranking. A true trailing form window needs a later pull with `split_by_games` joined to game dates. Worth doing once ratings should move during the season, not before the first trajectory model.
 - **Playing time, then production.** The v1 label exists only when the player later plays at least 450 minutes in the same competition, so a player who loses the role or changes leagues drops out of the sample. A later model can predict that minutes threshold, then goals-added per 90 given they clear it.
 - **MLS outcomes for MLS NEXT Pro rows.** Same-competition goals added is the v1 target. Only 146 MLS NEXT Pro U21s later played 450 MLS minutes, which is too thin for a senior-production label. Revisit once that promoted sample is large enough.

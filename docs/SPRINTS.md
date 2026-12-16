@@ -37,6 +37,18 @@ Acceptance:
 - A test fails if any training row has `season >= T` or any validation row has `season != T`.
 - Runs are logged in local MLflow. Model binaries stay out of git.
 
+## Transfer freshness (before Sprint 3)
+
+Runs before fee grading so moves after 6 July 2026 accumulate in `facts`. The daily job is one latest-transfers page. Squad valuations stay weekly.
+
+Acceptance:
+
+- TF-01. `/major-league-soccer/letztetransfers/wettbewerb/MLS1` parses into the existing transfer schema. The job runs once a day, year-round, on the current warm Playwright session.
+- TF-02. Those rows load into `facts.fact_transfers`. A real date from the latest page replaces a 1 July season proxy for the same player and clubs. The full season In/Out scrape remains a weekly reconciliation.
+- TF-03. Club spells are derived from `facts.fact_transfers`. A spell is one continuous stay at one club, with the Transfermarkt club, the raw competition id, a mapped `competition_id` for MLS and MLS NEXT Pro, a start date, and an end date. The latest spell has no end date and is the current club. A loan is its own spell. A move to no club closes the previous spell. A same-club contract extension does not open one. Spells for one player do not overlap.
+- TF-04. An on-demand profile scrape for one Transfermarkt player id rebuilds that player's spells, current market value, and contract expiry. It runs for each player named on that day's latest-transfers page, and from a manual pull. A social post is only a reason to run the pull.
+- TF-05. A forward MLS forecast is marked departed when the open spell is outside MLS. The completed season row stays.
+
 ## Phase 3 / Sprint 3 (Weeks 5–6) — Transfer valuation and grading
 
 Acceptance:
