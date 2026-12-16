@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01.
+Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01. Sprint 6 (career minutes outside MLS) is deferred until that transfer grading is written.
 
 ## In Progress
 
@@ -14,7 +14,7 @@ Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01.
 
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
 
-## Backlog (Planned Sprints 2–5 Deliverables)
+## Backlog (Planned Sprints 2–6 Deliverables)
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -35,6 +35,15 @@ Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01.
   2. *Quantile Regression for U21 Soccer Potential (Why Averages Lie)*
   3. *Grading MLS U22 Initiative Transfers: Surplus Value vs. Market Hype*
 
+### Sprint 6 — Career minutes outside MLS (deferred)
+
+Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. The index is context for who was trusted abroad. It is not a second goals-added model.
+
+- **S6-01.** Senior minutes outside MLS and MLS NEXT Pro, from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast. A player page is pulled only when that player is missing from the snapshot. Historical arrivals are filled in the same pass, so the feature is not empty on past seasons and populated only for 2027.
+- **S6-02.** A fixed league factor (MLS = 1.0; top European leagues above 1; Liga MX and similar leagues near 1; second divisions below; youth and reserve competitions at 0) and an age weight for trust. A minute at 18 in a league at or above MLS counts more than a minute at 23 in a weak league. This weight is separate from `age_curve_delta`. Minutes rise quickly through the first 900 and level off near a full season. The factors are outside priors and are not fit on the MLS seasons being scored.
+- **S6-03.** Write `senior_minutes_index` on the feature row. Store 0 when the lookup ran and there is no senior career outside MLS and MLS NEXT Pro. Store null when the player was not looked up. A second column, `senior_goal_index`, is goals and assists per 90 in those minutes times the same league factor, and only once that season clears a few hundred minutes.
+- **S6-04.** Refit the birth-class quantile model with the new columns. Keep them only if held-out median pinball drops and horizon-1 coverage for 2026 stays near 0.10 / 0.50 / 0.90.
+
 ## Icebox / Future Ideas
 
 - **Union snapshot and scrape Parquet into `facts`.** S1-05 keeps them in separate raw roots (`source=duckdb` and `source=scrape/as_of=<date>`). The load that unions them, deduped on player, date, and clubs, is still ahead. Needed before resale-delta / trajectory features rely on scrape-era market-value changes. Fits naturally before or beside Sprint 3 ex-ante/ex-post work.
@@ -43,7 +52,7 @@ Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01.
 - **MLS outcomes for MLS NEXT Pro rows.** Same-competition goals added is the v1 target. Only 146 MLS NEXT Pro U21s later played 450 MLS minutes, which is too thin for a senior-production label. Revisit once that promoted sample is large enough.
 - **xPass on the feature row.** xPass is already in `facts` and is not a trajectory feature. A later refit can add per-90 xPass beside goals added.
 - **Goalkeeper quantiles.** MLS U21 keepers do not have enough 450-minute labels for a separate P10, P50, and P90 fit. Outfield-only stays the model until that sample grows.
-- League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows.
+- League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows. The Sprint 6 career index uses snapshot appearances and a fixed factor table. It does not replace those adapters.
 - CONCACAF Champions Cup and Leagues Cup minutes/performance integration into workload and trajectory features.
 - MLS NEXT Pro (`MNP3`) Transfermarkt scrape (S1-03 is MLS1-only).
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.

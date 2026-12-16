@@ -61,3 +61,14 @@ Acceptance:
 - `web/` deploys on Vercel. Postgres deploys on Neon or Supabase with the same `core`, `facts`, and `ml` schemas.
 - GitHub Actions lints `pipeline/` and `api/` on pull requests and runs the in-season batch weekly.
 - `/blog` is MDX and embeds the live Recharts components from the scouting app, reading the same API.
+
+## Sprint 6 (deferred) — Career minutes outside MLS
+
+Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. One career index gives the quantile model context about who was trusted abroad. It does not treat foreign minutes as goals added.
+
+Acceptance:
+
+- S6-01. Senior minutes outside MLS and MLS NEXT Pro come from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast. A player page is pulled only when that player is missing from the snapshot. Historical arrivals are filled in the same pass.
+- S6-02. A fixed league factor (MLS = 1.0) and an age weight for trust scale those minutes. The minutes score rises through the first 900 and levels off near a full season. Youth and reserve competitions contribute 0. The factors are outside priors and are not fit on the MLS seasons being scored. The age weight is separate from `age_curve_delta`.
+- S6-03. `senior_minutes_index` is 0 when the lookup found no senior career outside MLS and MLS NEXT Pro, and null when the player was not looked up. `senior_goal_index` is goals and assists per 90 in those minutes times the same league factor, and only after that season clears a few hundred minutes.
+- S6-04. The birth-class quantile model is refit with the new columns. They stay only if held-out median pinball drops and horizon-1 coverage for 2026 stays near 0.10 / 0.50 / 0.90.
