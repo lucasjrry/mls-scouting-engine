@@ -16,6 +16,7 @@ from ingest.tm.constants import (
     CONTRACT_SOURCE_SCRAPE,
     ScrapeMode,
     club_squad_url,
+    mls_latest_transfers_url,
     mls_squad_saison_id,
     mls_transfers_url,
 )
@@ -26,7 +27,10 @@ from ingest.tm.normalize import (
     normalize_valuations,
 )
 from ingest.tm.parse_squad import parse_squad_html
-from ingest.tm.parse_transfers import parse_mls_transfers_html
+from ingest.tm.parse_transfers import (
+    parse_mls_latest_transfers_html,
+    parse_mls_transfers_html,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,7 @@ class ScrapedTransfermarktSource:
 
     Modes:
     - transfers: competition transfer tables + static club registry
+    - latest: the detailed MLS latest-transfers page (the long list, not the compact preview)
     - valuations: ~30 club plus/1 squad pages for players and point-in-time values
     """
 
@@ -95,6 +100,8 @@ class ScrapedTransfermarktSource:
     def datasets_for_mode(self) -> tuple[str, ...]:
         if self.mode == "transfers":
             return ("transfers", "clubs")
+        if self.mode == "latest":
+            return ("transfers",)
         return ("players", "valuations", "clubs")
 
     def _ensure_loaded(self) -> None:
@@ -102,6 +109,8 @@ class ScrapedTransfermarktSource:
             return
         if self.mode == "transfers":
             self._load_transfers_mode()
+        elif self.mode == "latest":
+            self._load_latest_mode()
         else:
             self._load_valuations_mode()
         self._loaded = True
@@ -145,6 +154,33 @@ class ScrapedTransfermarktSource:
             self._clubs.height,
             self.season,
         )
+
+    def _load_latest_mode(self) -> None:
+        url = mls_latest_transfers_url()
+        html = self.client.get(url)
+        transfer_rows = parse_mls_latest_transfers_html(
+            html,
+            mls_club_ids=mls_club_ids(self.clubs_path),
+        )
+        if not transfer_rows and "profil/spieler" in html.lower():
+            raise RuntimeError(
+                "Transfermarkt latest-transfers HTML looked real but parsed 0 rows. "
+                "The page layout may have changed; refusing to overwrite Parquet."
+            )
+        self._transfers = normalize_transfers(
+            pl.DataFrame(transfer_rows) if transfer_rows else pl.DataFrame(),
+            pulled_at=self.pulled_at,
+            contract_source=CONTRACT_SOURCE_SCRAPE,
+        )
+        self._clubs = normalize_clubs(pl.DataFrame(), pulled_at=self.pulled_at)
+        self._players = normalize_players(
+            pl.DataFrame(),
+            pulled_at=self.pulled_at,
+            as_of=self.pulled_at.date(),
+            contract_source=CONTRACT_SOURCE_SCRAPE,
+        )
+        self._valuations = normalize_valuations(pl.DataFrame(), pulled_at=self.pulled_at)
+        logger.info("Latest mode: %s transfers", self._transfers.height)
 
     def _load_valuations_mode(self) -> None:
         clubs = load_mls_clubs(self.clubs_path)

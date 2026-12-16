@@ -26,14 +26,25 @@ REQUIRED_TABLES: frozenset[str] = frozenset(
     {"players", "clubs", "transfers", "player_valuations", "appearances"}
 )
 
-ScrapeMode = Literal["transfers", "valuations"]
+ScrapeMode = Literal["transfers", "valuations", "latest"]
 
 TM_BASE_URL = "https://www.transfermarkt.com"
 
 # Competition transfer detail page (plus=1 exposes fee + market value columns).
 MLS_TRANSFERS_PATH = "/major-league-soccer/transfers/wettbewerb/MLS1/plus/"
 
+# Date-sorted MLS moves. Detailed view is the long list; compact is a short preview.
+# One page; the season In/Out tables stay a separate mode.
+MLS_LATEST_TRANSFERS_PATH = (
+    "/major-league-soccer/letztetransfers/wettbewerb/MLS1/plus/1"
+)
+
 CLUBS_YAML_PATH = Path(__file__).resolve().parent / "clubs_mls.yaml"
+
+
+def mls_latest_transfers_url() -> str:
+    """Detailed MLS latest-transfers page. Compact is a shorter preview of the same list."""
+    return f"{TM_BASE_URL}{MLS_LATEST_TRANSFERS_PATH}"
 
 
 def mls_transfers_url(saison_id: int) -> str:

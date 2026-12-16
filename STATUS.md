@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2 is complete. Next is transfer freshness, TF-01, so MLS moves after the July 2026 snapshot accumulate before the fee model. Sprint 3 (S3-01) follows that. Sprint 6 stays deferred until the transfer grades are written.
+Phase 2 / Sprint 2 is complete. TF-01 is done. Next is TF-02, loading those latest-transfer rows into `facts`. Sprint 3 (S3-01) follows that. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command is manual. No cron, scheduled task, or GitHub Action runs it.
 
 ## In Progress
 
@@ -12,15 +12,14 @@ Phase 2 / Sprint 2 is complete. Next is transfer freshness, TF-01, so MLS moves 
 
 ## Up Next
 
-- **TF-01.** Parse the MLS latest-transfers page once a day into the existing transfer schema.
+- **TF-02.** Load the daily latest-transfer rows into `facts.fact_transfers`. A real date from that page replaces a 1 July season proxy for the same player and clubs.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
 
 ### Transfer freshness (before Sprint 3)
 
-The July 2026 snapshot cannot see a later move, and today's season In/Out scrape is manual and does not load `facts`. This runs first so each new window is in the warehouse before fee grading.
+The July 2026 snapshot cannot see a later move, and today's season In/Out scrape is manual and does not load `facts`. This runs first so each new window is in the warehouse before fee grading. `--mode latest` is also manual. A daily schedule is deferred: Transfermarkt blocks datacenter IPs, so the Sprint 5 GitHub Action is the wrong runner, and nothing on this machine is timed to call the command.
 
-- **TF-01.** Parse `/major-league-soccer/letztetransfers/wettbewerb/MLS1` into the existing transfer schema. Run once a day, year-round, on the current warm Playwright session. This is one page. The thirty squad-page valuation scrape stays on its own cadence.
 - **TF-02.** Load those rows into `facts.fact_transfers`. A real date from the latest page replaces a 1 July season proxy for the same player and clubs. The full season In/Out scrape stays a weekly reconciliation. Squad valuations stay weekly.
 - **TF-03.** Derive club spells from `facts.fact_transfers`. A spell is one continuous stay at one club: `player_id`, Transfermarkt club id and name, raw Transfermarkt competition id, mapped `competition_id` when the club is MLS or MLS NEXT Pro, start date, and end date. The end date is the next move. The latest spell has no end date and is the current club. A loan is its own spell. A move to no club closes the previous spell. A contract extension at the same club does not open one. Spells for one player do not overlap.
 - **TF-04.** On-demand profile scrape for one Transfermarkt player id. Run it for each player named on that day's latest-transfers page, and from a manual pull. Rebuild that player's spells, current market value, and contract expiry from the profile. A social post is only a reason to run the pull. The stored club and date stay Transfermarkt's.
@@ -68,6 +67,8 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **TF-01.** Detailed MLS latest-transfers page (`/plus/1`), parsed into the existing transfer schema. The compact tab is a 30-row preview of the same list, so the scraper uses the detailed view. `--mode latest` uses the current Playwright session and writes only `dataset=transfers` for that UTC day. It does not run on a schedule. Dates come from the page's hidden per-row list, and they match the Date column. The market-value table on the compact page is not read as transfers. A row with no date is dropped. A move stays when at least one club is MLS. A retirement with no destination club is dropped (Chris Mueller, 9 April 2026, Chicago to Retired). The live run on 16 December 2026 wrote 249 rows, from Eric Preston on 15 December 2026 back to Gabriel Pec on 20 July 2026. 63 rows have a fee. Squad pages and the season In/Out scrape are unchanged. CLI: `uv run python -m ingest tm scrape --mode latest`.
 
 - **S2-05.** Calibrated quantiles before upside is stored. Each fit is shifted by the alpha-quantile of `label - raw prediction` on the latest training season, then sorted so `P10 ≤ P50 ≤ P90`. Season `T` is not used for the shift. A holdout under 30 rows keeps a zero shift. Raw pinball metrics are unchanged, so they still compare with the earlier runs: held-out median pinball stayed between 0.022 and 0.028. The backtest also logs coverage, the share of validation labels at or below the calibrated prediction. Horizon-1 coverage for 2026 was 0.130 / 0.532 / 0.920 against targets 0.10 / 0.50 / 0.90. The two-year 2024 check was the farthest off, at 0.060 / 0.415 / 0.700. SHAP still explains the raw P50 fit. The rescore wrote the same 4,444 rows, and none has a negative upside. CLI: `uv run python -m potential` and `uv run python -m potential score`.
 

@@ -49,7 +49,10 @@ That snapshot stops on 6 July 2026 and does not include MLS NEXT Pro (`MNP3`). `
 For post-July 2026 MLS windows, scrape competition transfer tables or the ~30 club detailed squad pages (no per-player crawls). Each UTC day writes `data/raw/tm/source=scrape/as_of=YYYY-MM-DD/` and does not replace the DuckDB history or an earlier scrape day. HTML is cached under `data/raw/tm/html_cache/YYYY-MM-DD/`. Default transport is a warm Playwright session (httpx/auto still available):
 
 ```bash
-# Weekly during transfer windows (Jan–Apr, Jul–Aug); monthly otherwise
+# Manual: detailed MLS latest-transfers page. Nothing schedules this yet.
+uv run --directory pipeline python -m ingest tm scrape --mode latest --audit -v
+
+# Weekly season In/Out reconciliation (Jan–Apr, Jul–Aug); monthly otherwise
 uv run --directory pipeline python -m ingest tm scrape --mode transfers --audit -v
 
 # Quarterly / post-window market values + contract expiry (~30 requests)

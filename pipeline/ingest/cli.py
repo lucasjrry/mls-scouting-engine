@@ -96,9 +96,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tm_scrape.add_argument(
         "--mode",
-        choices=("transfers", "valuations"),
+        choices=("transfers", "valuations", "latest"),
         required=True,
-        help="transfers = MLS competition tables; valuations = ~30 club squad pages",
+        help=(
+            "transfers = MLS season In/Out tables; "
+            "latest = detailed MLS latest-transfers page; "
+            "valuations = ~30 club squad pages"
+        ),
     )
     tm_scrape.add_argument(
         "--season",

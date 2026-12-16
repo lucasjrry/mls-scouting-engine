@@ -17,7 +17,7 @@ flowchart LR
 
 - American Soccer Analysis v1, via `itscalledsoccer`: `goals_added` and the dribbling, passing, receiving, shooting, and interrupting components, `xPass`, minutes, and MLSPA salaries.
 - Transfermarkt history from local Parquet, queried with `duckdb`: `fee_eur`, `tm_market_value_eur`, and `contract_months_remaining`.
-- Transfermarkt updates after July 2026 go through a polite HTML scrape (`beautifulsoup4` parsers) behind a warm `playwright` browser session by default; `httpx` remains an optional transport. The daily pull is the MLS latest-transfers page. The season In/Out tables and the ~30 club squad pages stay weekly. A profile page is pulled only for a player named that day, or by hand. That reader sits behind the same `TransfermarktSource` adapter as the DuckDB snapshot reader, so model code does not care which one filled the table.
+- Transfermarkt updates after July 2026 go through a polite HTML scrape (`beautifulsoup4` parsers) behind a warm `playwright` browser session by default; `httpx` remains an optional transport. The manual pull is the detailed MLS latest-transfers page. Nothing schedules it yet. The season In/Out tables and the ~30 club squad pages stay weekly. A profile page is pulled only for a player named that day, or by hand. That reader sits behind the same `TransfermarktSource` adapter as the DuckDB snapshot reader, so model code does not care which one filled the table.
 
 Payloads are validated with Pydantic at the boundary. Field names are the warehouse contract in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).
 

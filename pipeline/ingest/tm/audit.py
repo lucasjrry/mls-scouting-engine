@@ -112,7 +112,7 @@ def format_audit(report: TmAudit) -> str:
         f"players_missing_birth_date={report.players_missing_birth_date}",
         f"players_missing_contract_expiration={report.players_missing_contract_expiration}",
     ]
-    if report.clubs_by_competition["mlsnp"] == 0:
+    if report.clubs > 0 and report.clubs_by_competition["mlsnp"] == 0:
         lines.append(
             "WARNING: mlsnp club count is 0. "
             "MNP3 is not in the July 2026 Transfermarkt snapshot; "

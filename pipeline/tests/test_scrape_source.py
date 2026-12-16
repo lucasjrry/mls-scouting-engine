@@ -14,6 +14,7 @@ from ingest.tm.client import CachedHtmlClient
 from ingest.tm.constants import (
     CONTRACT_SOURCE_SCRAPE,
     club_squad_url,
+    mls_latest_transfers_url,
     mls_squad_saison_id,
     mls_transfers_url,
 )
@@ -229,3 +230,53 @@ def test_cli_scrape_transfers_cache_only(tmp_path: Path, monkeypatch):
     assert transfers.height == 3
     clubs = pl.read_parquet(raw_root / "dataset=clubs" / "data.parquet")
     assert clubs.height == 2
+
+
+def test_cli_scrape_latest_cache_only(tmp_path: Path, monkeypatch):
+    clubs_path = _write_clubs_yaml(tmp_path / "clubs.yaml")
+    raw_root = tmp_path / "raw"
+    cache_dir = tmp_path / "cache"
+    today = datetime.now(UTC).date()
+    cache = HtmlCache(cache_dir, as_of=today)
+    cache.put(
+        mls_latest_transfers_url(),
+        (FIXTURES / "mls_latest_transfers.html").read_text(encoding="utf-8"),
+        status=200,
+        transport="httpx",
+    )
+    prior = raw_root / "dataset=players" / "data.parquet"
+    prior.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({"tm_player_id": ["keep-me"]}).write_parquet(prior)
+
+    real_source = ScrapedTransfermarktSource
+
+    def _source(client, **kwargs):
+        kwargs["clubs_path"] = clubs_path
+        return real_source(client, **kwargs)
+
+    monkeypatch.setattr("ingest.cli.ScrapedTransfermarktSource", _source)
+
+    code = main(
+        [
+            "tm",
+            "scrape",
+            "--mode",
+            "latest",
+            "--raw-root",
+            str(raw_root),
+            "--cache-dir",
+            str(cache_dir),
+            "--cache-only",
+            "-v",
+        ]
+    )
+    assert code == 0
+    transfers = pl.read_parquet(raw_root / "dataset=transfers" / "data.parquet")
+    assert transfers.height == 3
+    assert transfers.filter(pl.col("tm_player_id") == "9004")["to_competition_id"].to_list() == [
+        None
+    ]
+    assert not (raw_root / "dataset=clubs" / "data.parquet").exists()
+    assert not (raw_root / "dataset=valuations" / "data.parquet").exists()
+    kept = pl.read_parquet(prior)
+    assert kept["tm_player_id"].to_list() == ["keep-me"]
