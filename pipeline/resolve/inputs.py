@@ -1,9 +1,11 @@
 """Read raw Parquet into the frames entity resolution needs.
 
-Transfermarkt facts stay on the DuckDB snapshot. The latest scrape squad is
-appended only for player ids the snapshot does not already contain. Players
-with an exact ASA name and birth date who were outside the MLS filter are
-appended too, with their valuation history.
+Transfermarkt player identity stays on the DuckDB snapshot. The latest scrape
+squad is appended only for player ids the snapshot does not already contain.
+Transfer rows also append every scrape day, and a 1 July scrape stand-in is
+dropped when the same clubs have a real date. Players with an exact ASA name
+and birth date who were outside the MLS filter are appended too, with their
+valuation history.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from pathlib import Path
 
 import polars as pl
 
-from ingest.tm.constants import SNAPSHOT_AS_OF
+from ingest.tm.constants import CONTRACT_SOURCE_SCRAPE, SNAPSHOT_AS_OF
 from ingest.tm.pull import default_snapshot_path
 from resolve.entity_matcher import (
     Resolution,
@@ -39,6 +41,7 @@ class WarehouseInputs:
     xpass: pl.DataFrame
     salaries: pl.DataFrame
     transfers: pl.DataFrame
+    replaced_transfer_proxies: pl.DataFrame
     valuations: pl.DataFrame
     crosswalk: dict[str, str | None]
 
@@ -78,6 +81,145 @@ def require_dataset(root: Path, dataset: str) -> pl.DataFrame:
     if frame.is_empty() and not any(root.glob(f"**/dataset={dataset}/**/*.parquet")):
         raise FileNotFoundError(f"No {dataset} parquet under {root}")
     return frame
+
+
+_MOVE_KEYS = ("tm_player_id", "from_tm_club_id", "to_tm_club_id")
+_PROXY_KEY_SCHEMA: dict[str, pl.DataType] = {
+    "tm_player_id": pl.Utf8,
+    "transfer_date": pl.Date,
+    "from_tm_club_id": pl.Utf8,
+    "to_tm_club_id": pl.Utf8,
+}
+
+
+def empty_replaced_transfer_proxies() -> pl.DataFrame:
+    """Key rows removed because a real date replaced a 1 July scrape stand-in."""
+    return pl.DataFrame(schema=_PROXY_KEY_SCHEMA)
+
+
+def read_scrape_transfers(scrape_root: Path | None) -> pl.DataFrame:
+    """Scrape transfer days, oldest first. A missing root is an empty frame."""
+    if scrape_root is None or not scrape_root.is_dir():
+        return pl.DataFrame()
+    days = sorted(path for path in scrape_root.glob("as_of=*") if path.is_dir())
+    frames: list[pl.DataFrame] = []
+    for day in days:
+        frame = read_dataset(day, "transfers")
+        if not frame.is_empty():
+            frames.append(frame)
+    if not frames:
+        return pl.DataFrame()
+    if len(frames) == 1:
+        return frames[0]
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
+def drop_july1_transfer_proxies(frame: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Drop a scrape 1 July row when the same clubs have another real date.
+
+    A snapshot row dated 1 July stays. Two real dates stay. The second frame
+    is the dropped proxy key.
+    """
+    empty = empty_replaced_transfer_proxies()
+    needed = {
+        "tm_player_id",
+        "transfer_date",
+        "from_tm_club_id",
+        "to_tm_club_id",
+        "contract_source",
+    }
+    if frame.is_empty() or not needed.issubset(frame.columns):
+        return frame, empty
+
+    indexed = frame.with_row_index("_row")
+    norm = indexed.with_columns(
+        pl.col("tm_player_id").cast(pl.Utf8),
+        pl.col("from_tm_club_id").cast(pl.Utf8),
+        pl.col("to_tm_club_id").cast(pl.Utf8),
+    )
+    is_proxy = (
+        (pl.col("contract_source") == CONTRACT_SOURCE_SCRAPE)
+        & pl.col("transfer_date").is_not_null()
+        & (pl.col("transfer_date").dt.month() == 7)
+        & (pl.col("transfer_date").dt.day() == 1)
+    )
+    proxies = norm.filter(is_proxy)
+    if proxies.is_empty():
+        return frame, empty
+    others = norm.filter(~is_proxy & pl.col("transfer_date").is_not_null()).select(
+        *_MOVE_KEYS,
+        pl.col("transfer_date").alias("_other_date"),
+    )
+    if others.is_empty():
+        return frame, empty
+    matched = proxies.join(others, on=list(_MOVE_KEYS), how="inner").filter(
+        pl.col("transfer_date") != pl.col("_other_date")
+    )
+    if matched.is_empty():
+        return frame, empty
+    indexed = _copy_proxy_fee(indexed, norm, matched)
+    drop_rows = matched["_row"].unique().to_list()
+    dropped = (
+        norm.filter(pl.col("_row").is_in(drop_rows))
+        .select("tm_player_id", "transfer_date", "from_tm_club_id", "to_tm_club_id")
+        .unique()
+        .with_columns(pl.col("transfer_date").cast(pl.Date))
+    )
+    kept = indexed.filter(~pl.col("_row").is_in(drop_rows)).drop("_row")
+    return kept, dropped
+
+
+def _copy_proxy_fee(
+    indexed: pl.DataFrame,
+    norm: pl.DataFrame,
+    matched: pl.DataFrame,
+) -> pl.DataFrame:
+    """Keep a 1 July fee when the one real date for those clubs has none."""
+    if "fee_eur" not in norm.columns:
+        return indexed
+    fee_kind = (
+        pl.col("fee_kind")
+        if "fee_kind" in matched.columns
+        else pl.lit(None).cast(pl.Utf8)
+    )
+    donors = (
+        matched.filter(pl.col("fee_eur").is_not_null())
+        .group_by(list(_MOVE_KEYS))
+        .agg(
+            pl.col("_other_date").n_unique().alias("_n_dates"),
+            pl.col("fee_eur").drop_nulls().first().alias("_fee"),
+            fee_kind.drop_nulls().first().alias("_kind"),
+        )
+        .filter(pl.col("_n_dates") == 1)
+    )
+    if donors.is_empty():
+        return indexed
+    other_rows = (
+        norm.join(donors.select(list(_MOVE_KEYS) + ["_fee", "_kind"]), on=list(_MOVE_KEYS), how="inner")
+        .filter(pl.col("fee_eur").is_null())
+        .select("_row", "_fee", "_kind")
+        .unique(subset=["_row"])
+    )
+    if other_rows.is_empty():
+        return indexed
+    filled = indexed.join(other_rows, on="_row", how="left")
+    took_fee = pl.col("fee_eur").is_null() & pl.col("_fee").is_not_null()
+    return filled.with_columns(
+        pl.coalesce(pl.col("fee_eur"), pl.col("_fee")).alias("fee_eur"),
+        pl.when(took_fee).then(pl.col("_kind")).otherwise(pl.col("fee_kind")).alias("fee_kind"),
+    ).drop("_fee", "_kind")
+
+
+def combine_transfer_facts(
+    snapshot: pl.DataFrame,
+    scrape: pl.DataFrame,
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Snapshot rows first, then scrape days. Later rows win on the full key."""
+    if scrape.is_empty():
+        return drop_july1_transfer_proxies(snapshot)
+    if snapshot.is_empty():
+        return drop_july1_transfer_proxies(scrape)
+    return drop_july1_transfer_proxies(pl.concat([snapshot, scrape], how="diagonal_relaxed"))
 
 
 def read_latest_scrape_players(scrape_root: Path | None) -> pl.DataFrame:
@@ -160,7 +302,7 @@ def load_inputs(
     goals_added = read_dataset(asa_root, "player_goals_added")
     xpass = read_dataset(asa_root, "player_xpass")
     salaries = read_dataset(asa_root, "salaries")
-    transfers = read_dataset(tm_root, "transfers")
+    snapshot_transfers = read_dataset(tm_root, "transfers")
     valuations = read_dataset(tm_root, "valuations")
 
     if include_scrape_players:
@@ -192,9 +334,14 @@ def load_inputs(
         overrides=load_overrides(overrides_path),
         minutes=minutes_by_player(goals_added),
         asa_stints=asa_stints(goals_added, salaries),
-        transfers=transfers,
+        transfers=snapshot_transfers,
         club_crosswalk=crosswalk,
         snapshot_date=snapshot_date,
+    )
+    transfer_root = scrape_root if scrape_root is not None else default_scrape_root()
+    transfers, replaced_transfer_proxies = combine_transfer_facts(
+        snapshot_transfers,
+        read_scrape_transfers(transfer_root),
     )
     return WarehouseInputs(
         resolution=resolution,
@@ -204,6 +351,7 @@ def load_inputs(
         xpass=xpass,
         salaries=salaries,
         transfers=transfers,
+        replaced_transfer_proxies=replaced_transfer_proxies,
         valuations=valuations,
         crosswalk=crosswalk,
     )

@@ -481,12 +481,12 @@ def _parse_transfer_row(
     # Prefer class/href targets: "Left/Joined" uses colspan=2 so header indexes drift.
     fee_anchor = tr.select_one("a[href*='transfer_id']")
     fee_text = (
-        fee_anchor.get_text(" ", strip=True)
+        _text_without_loan_note(fee_anchor)
         if fee_anchor is not None
         else _cell_by_header(cells, header, ("fee", "ablöse", "abloese", "cost"))
     )
     if fee_text is None and cells:
-        fee_text = cells[-1].get_text(" ", strip=True)
+        fee_text = _text_without_loan_note(cells[-1])
 
     mv_cell = tr.select_one("td.mw-transfer-cell")
     market_text = (
@@ -575,11 +575,24 @@ def _club_from_anchor(anchor: Tag | None) -> tuple[str | None, str | None]:
     return club_id, name
 
 
+def _text_without_loan_note(node: Tag) -> str:
+    """Drop an italic loan-end date. An italic loan fee stays."""
+    cleaned = BeautifulSoup(str(node), "lxml")
+    for note in cleaned.select("i.normaler-text"):
+        if DATE_RE.search(note.get_text(" ", strip=True)):
+            note.decompose()
+    return cleaned.get_text(" ", strip=True)
+
+
 def _extract_date(tr: Tag) -> date | None:
-    text = " ".join(tr.stripped_strings)
+    """Transfer date on the row. The italic fee note is a loan end, not the move."""
+    cleaned = BeautifulSoup(str(tr), "lxml")
+    for note in cleaned.select("i.normaler-text"):
+        note.decompose()
+    text = " ".join(cleaned.stripped_strings)
     match = DATE_RE.search(text)
     if match is None:
-        for td in tr.select("td.zentriert"):
+        for td in cleaned.select("td.zentriert"):
             cell = td.get_text(" ", strip=True)
             match = DATE_RE.search(cell)
             if match:

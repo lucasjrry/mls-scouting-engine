@@ -1,7 +1,9 @@
 """Apply warehouse DDL and upsert core and facts.
 
 Re-running replaces rows on their natural key. DuckDB Transfermarkt partitions
-are the facts source; scrape squads are used only to resolve new player ids.
+are the facts source. Scrape transfer days are unioned onto that frame, and a
+1 July scrape stand-in is deleted when a real date replaced it. Scrape squads
+are used only to resolve new player ids.
 """
 
 from __future__ import annotations
@@ -492,6 +494,10 @@ def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]
                     _frame_records(transfers, list(fact_transfers.columns.keys())),
                     TRANSFERS_KEY,
                 ),
+                "replaced_transfer_proxies": _delete_replaced_transfer_proxies(
+                    conn,
+                    inputs.replaced_transfer_proxies,
+                ),
                 "market_values": _upsert(
                     conn,
                     fact_market_values,
@@ -742,6 +748,57 @@ def _prepare_team_keys(conn: Connection, team_ids: list[str]) -> None:
             """
         )
     )
+
+
+def _delete_replaced_transfer_proxies(conn: Connection, proxies: pl.DataFrame) -> int:
+    """Delete 1 July scrape rows whose player and clubs now have a real date."""
+    if proxies.is_empty():
+        return 0
+    conn.execute(
+        text(
+            """
+            CREATE TEMP TABLE load_replaced_transfers (
+                tm_player_id text NOT NULL,
+                transfer_date date NOT NULL,
+                from_tm_club_id text NOT NULL,
+                to_tm_club_id text NOT NULL,
+                PRIMARY KEY (
+                    tm_player_id, transfer_date, from_tm_club_id, to_tm_club_id
+                )
+            ) ON COMMIT DROP
+            """
+        )
+    )
+    rows = proxies.select(list(TRANSFERS_KEY)).unique().to_dicts()
+    conn.execute(
+        text(
+            """
+            INSERT INTO load_replaced_transfers (
+                tm_player_id, transfer_date, from_tm_club_id, to_tm_club_id
+            ) VALUES (
+                :tm_player_id, :transfer_date, :from_tm_club_id, :to_tm_club_id
+            )
+            """
+        ),
+        rows,
+    )
+    result = conn.execute(
+        text(
+            """
+            DELETE FROM facts.fact_transfers AS transfer
+            WHERE EXISTS (
+                SELECT 1 FROM load_replaced_transfers AS incoming
+                WHERE incoming.tm_player_id = transfer.tm_player_id
+                  AND incoming.transfer_date = transfer.transfer_date
+                  AND incoming.from_tm_club_id = transfer.from_tm_club_id
+                  AND incoming.to_tm_club_id = transfer.to_tm_club_id
+            )
+            """
+        )
+    )
+    deleted = result.rowcount or 0
+    logger.info("Deleted %s replaced 1 July transfer proxies", deleted)
+    return deleted
 
 
 def _delete_stale(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import polars as pl
 
@@ -14,6 +14,7 @@ from load.postgres_loader import (
     TEAMS_KEY,
     TRANSFERS_KEY,
     XPASS_RATE_COLUMNS,
+    _delete_replaced_transfer_proxies,
     build_season_stats,
     dim_competitions,
     dim_players,
@@ -105,6 +106,70 @@ def test_upsert_conflict_targets_match_migration_primary_keys():
         assert primary_key == key
         rendered = ", ".join(key)
         assert f"PRIMARY KEY ({rendered})" in sql or f"{rendered} text PRIMARY KEY" in sql
+
+
+def test_replaced_proxy_delete_targets_only_that_key():
+    proxies = pl.DataFrame(
+        {
+            "tm_player_id": ["10"],
+            "transfer_date": [date(2026, 7, 1)],
+            "from_tm_club_id": ["813"],
+            "to_tm_club_id": ["82686"],
+        }
+    ).with_columns(pl.col("transfer_date").cast(pl.Date))
+    conn = _RecordingConn()
+
+    deleted = _delete_replaced_transfer_proxies(conn, proxies)
+
+    assert deleted == 1
+    sql = "\n".join(call[0] for call in conn.calls)
+    assert "DELETE FROM facts.fact_transfers" in sql
+    assert "load_replaced_transfers" in sql
+    inserted = [call[1] for call in conn.calls if call[1]]
+    assert inserted == [
+        [
+            {
+                "tm_player_id": "10",
+                "transfer_date": date(2026, 7, 1),
+                "from_tm_club_id": "813",
+                "to_tm_club_id": "82686",
+            }
+        ]
+    ]
+
+
+def test_empty_proxy_frame_deletes_nothing():
+    conn = _RecordingConn()
+    deleted = _delete_replaced_transfer_proxies(
+        conn,
+        pl.DataFrame(
+            schema={
+                "tm_player_id": pl.Utf8,
+                "transfer_date": pl.Date,
+                "from_tm_club_id": pl.Utf8,
+                "to_tm_club_id": pl.Utf8,
+            }
+        ),
+    )
+    assert deleted == 0
+    assert conn.calls == []
+
+
+class _RecordingConn:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def execute(self, statement: object, params: object = None) -> _Result:
+        sql = str(statement)
+        self.calls.append((sql, params))
+        if "DELETE FROM facts.fact_transfers" in sql:
+            return _Result(1)
+        return _Result(0)
+
+
+class _Result:
+    def __init__(self, rowcount: int) -> None:
+        self.rowcount = rowcount
 
 
 def _row(frame: pl.DataFrame, asa_player_id: str) -> dict[str, object]:

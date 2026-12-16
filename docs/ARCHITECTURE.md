@@ -66,10 +66,10 @@ Source-shaped. Every resolved source id, including quarantined ones, has a `play
 
 - `fact_player_season_stats` — goals-added total and components, `xpass`, minutes, position, club, season, and `entity` (`player` or `goalkeeper`).
 - `fact_player_salaries` — MLSPA `guaranteed_compensation`, base salary, `mlspa_release`, and `roster_designation` (`u22_initiative`, `homegrown`, `dp`, `tam`).
-- `fact_transfers` — `fee_eur`, `fee_kind`, clubs, date, `tm_market_value_eur`, and `contract_months_remaining`. Loaded from the DuckDB snapshot.
+- `fact_transfers` — `fee_eur`, `fee_kind`, clubs, date, `tm_market_value_eur`, and `contract_months_remaining`. Loaded from the DuckDB snapshot plus each scrape transfer day. A 1 July scrape stand-in is omitted when the same player and clubs have another date.
 - `fact_market_values` — `tm_market_value_eur` and valuation date. Loaded from the DuckDB snapshot.
 
-`contract_months_remaining` lives on `fact_transfers`. There is no `contracts` table. Daily latest-transfer rows load into `fact_transfers` before Sprint 3, and a club spell is the continuous stay derived from that log. The open spell is the current club. Squad-page market values are still a later load.
+`contract_months_remaining` lives on `fact_transfers`. There is no `contracts` table. Latest-transfer rows and season In/Out scrape rows load into `fact_transfers`. A club spell is the continuous stay derived from that log, and it is still ahead. The open spell will be the current club. Squad-page market values are still a later load.
 
 Ex-post grading reads `fact_player_salaries` and `fact_transfers` together so cap designation and guaranteed compensation sit beside the fee and the later resale delta.
 

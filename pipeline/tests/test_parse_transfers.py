@@ -47,6 +47,49 @@ def test_parse_mls_transfers_fixture():
     assert normalize_fee(undisclosed["transfer_fee"]) == (None, "undisclosed")
 
 
+def test_loan_end_note_is_not_the_transfer_date():
+    html = """
+    <div class="box">
+      <h2><a title="Inter Miami CF" href="/inter-miami-cf/transfers/verein/69261">Inter Miami CF</a></h2>
+      <div class="responsive-table"><table>
+        <thead><tr><th>In</th><th>Age</th><th>Left</th><th>Fee</th></tr></thead>
+        <tbody><tr>
+          <td><a title="Ann" href="/ann/profil/spieler/9008">Ann</a></td>
+          <td class="zentriert">20</td>
+          <td><a title="Atlanta United FC" href="/atlanta/transfers/verein/51663">Atlanta</a></td>
+          <td><a href="/jumplist/transfers/spieler/9008/transfer_id/1">End of loan<br>
+            <i class="normaler-text">31/05/2027</i></a></td>
+        </tr></tbody>
+      </table></div>
+    </div>
+    """
+    rows = parse_mls_transfers_html(html, saison_id=2026, mls_club_ids=MLS_IDS)
+    assert len(rows) == 1
+    assert rows[0]["transfer_date"] == date(2026, 7, 1)
+    assert rows[0]["transfer_fee"] is None
+
+
+def test_italic_loan_fee_is_kept():
+    html = """
+    <div class="box">
+      <h2><a title="Inter Miami CF" href="/inter-miami-cf/transfers/verein/69261">Inter Miami CF</a></h2>
+      <div class="responsive-table"><table>
+        <thead><tr><th>In</th><th>Age</th><th>Left</th><th>Fee</th></tr></thead>
+        <tbody><tr>
+          <td><a title="Bea" href="/bea/profil/spieler/9009">Bea</a></td>
+          <td class="zentriert">22</td>
+          <td><a title="Atlanta United FC" href="/atlanta/transfers/verein/51663">Atlanta</a></td>
+          <td><a href="/jumplist/transfers/spieler/9009/transfer_id/2">Loan fee:<br>
+            <i class="normaler-text">€85.0K</i></a></td>
+        </tr></tbody>
+      </table></div>
+    </div>
+    """
+    rows = parse_mls_transfers_html(html, saison_id=2026, mls_club_ids=MLS_IDS)
+    assert rows[0]["transfer_date"] == date(2026, 7, 1)
+    assert rows[0]["transfer_fee"] == 85_000
+
+
 def test_parse_mls_latest_transfers_fixture():
     html = (FIXTURES / "mls_latest_transfers.html").read_text(encoding="utf-8")
     rows = parse_mls_latest_transfers_html(html, mls_club_ids=MLS_IDS)
