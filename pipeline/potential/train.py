@@ -12,6 +12,7 @@ from typing import Any
 import lightgbm as lgb
 import mlflow
 import mlflow.lightgbm
+import numpy as np
 import pandas as pd
 import polars as pl
 from sklearn.metrics import mean_pinball_loss
@@ -19,6 +20,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from load.postgres_loader import resolve_database_url
+from potential.calibrate import apply_calibration, quantile_coverage, residual_shifts
 from potential.dataset import (
     CATEGORICAL_FEATURES,
     FEATURE_COLUMNS,
@@ -97,6 +99,8 @@ def walk_forward(
                     "n_train": fitted["n_train"],
                     "n_val": fitted["n_val"],
                     "pinball": fitted["pinball"],
+                    "coverage": fitted["coverage"],
+                    "pinball_calibrated": fitted["pinball_calibrated"],
                 }
             )
     return summaries
@@ -119,6 +123,23 @@ def fit_quantiles(
     return boosters, categories
 
 
+def prediction_shifts(
+    train: pl.DataFrame,
+    boosters: dict[float, lgb.Booster],
+    categories: dict[str, pd.Index],
+) -> dict[float, float]:
+    """Shift from the latest training season. The prediction season is not in `train`."""
+    _, stop_frame = _stop_split(train)
+    if stop_frame is None:
+        return {alpha: 0.0 for alpha in QUANTILES}
+    design = _design(stop_frame, categories)
+    predicted = {
+        alpha: np.asarray(booster.predict(design), dtype=np.float64)
+        for alpha, booster in boosters.items()
+    }
+    return residual_shifts(stop_frame.get_column(LABEL_COLUMN).to_numpy(), predicted)
+
+
 def fit_horizon(
     train: pl.DataFrame,
     validation: pl.DataFrame,
@@ -130,6 +151,7 @@ def fit_horizon(
     """Fit P10, P50, and P90. Pinball loss is scored on the validation rows."""
     _, stop_frame = _stop_split(train)
     boosters, categories = fit_quantiles(train)
+    shifts = prediction_shifts(train, boosters, categories)
     val_matrix = _design(validation, categories)
     val_label = validation.get_column(LABEL_COLUMN).to_numpy()
     train_matrix = _design(train, categories)
@@ -151,6 +173,9 @@ def fit_horizon(
                 "min_child_samples": MIN_CHILD_SAMPLES,
                 "learning_rate": LEARNING_RATE,
                 "max_rounds": MAX_ROUNDS if stop_frame is not None else FIXED_ROUNDS,
+                "shift_p10": shifts[0.1],
+                "shift_p50": shifts[0.5],
+                "shift_p90": shifts[0.9],
             }
         )
         for alpha in QUANTILES:
@@ -168,12 +193,25 @@ def fit_horizon(
                 pip_requirements=["lightgbm"],
                 await_registration_for=0,
             )
+        calibrated = apply_calibration(val_pred, shifts)
+        coverage = {
+            alpha: quantile_coverage(val_label, calibrated[alpha]) for alpha in QUANTILES
+        }
+        pinball_calibrated = float(
+            mean_pinball_loss(val_label, calibrated[0.5], alpha=0.5)
+        )
+        for alpha, rate in coverage.items():
+            mlflow.log_metric(f"coverage_p{int(alpha * 100)}", rate)
+        mlflow.log_metric("pinball_calibrated_p50", pinball_calibrated)
     return {
         "season": season,
         "horizon": horizon,
         "n_train": train.height,
         "n_val": validation.height,
         "pinball": pinball,
+        "coverage": coverage,
+        "pinball_calibrated": pinball_calibrated,
+        "shifts": shifts,
         "val_label": val_label,
         "val_pred": val_pred,
         "train_label": train_label,

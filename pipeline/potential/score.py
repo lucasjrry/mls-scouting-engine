@@ -17,6 +17,7 @@ import pandas as pd
 import polars as pl
 import shap
 
+from potential.calibrate import apply_calibration
 from potential.dataset import (
     FEATURE_COLUMNS,
     LABEL_SEASON,
@@ -25,7 +26,7 @@ from potential.dataset import (
     in_birth_class,
     split_labeled,
 )
-from potential.train import _design, fit_quantiles
+from potential.train import _design, fit_quantiles, prediction_shifts
 
 P50 = 0.5
 HORIZON = 1
@@ -98,10 +99,11 @@ def score_season(features: pl.DataFrame, season: int) -> pl.DataFrame:
         alpha: np.asarray(booster.predict(design), dtype=np.float64)
         for alpha, booster in boosters.items()
     }
+    ordered = apply_calibration(predicted, prediction_shifts(train, boosters, categories))
     explanations = _p50_explanations(boosters[P50], design)
-    p10 = predicted[0.1]
-    p50 = predicted[0.5]
-    p90 = predicted[0.9]
+    p10 = ordered[0.1]
+    p50 = ordered[0.5]
+    p90 = ordered[0.9]
     records = rows_to_score.select(["player_id", "competition_id", "birth_year"]).to_dicts()
     for index, record in enumerate(records):
         record["prediction_season"] = season

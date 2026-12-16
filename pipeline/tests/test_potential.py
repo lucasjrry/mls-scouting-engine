@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import polars as pl
 import pytest
 from sklearn.metrics import mean_pinball_loss
 
 from ingest.schemas import ACTION_COLUMN, OUTFIELD_ACTIONS
+from potential.calibrate import apply_calibration, quantile_coverage, residual_shifts
 from potential.dataset import (
     FEATURE_COLUMNS,
     LABEL_COLUMN,
@@ -18,7 +20,7 @@ from potential.dataset import (
     split_labeled,
 )
 from potential.score import horizon_one_training, score_season, scoring_rows
-from potential.train import fit_horizon
+from potential.train import fit_horizon, fit_quantiles, prediction_shifts
 
 
 def test_training_labels_stay_before_t_and_validation_is_season_t():
@@ -110,9 +112,60 @@ def test_score_keeps_unlabeled_u21s_and_fits_only_earlier_labels():
     assert "veteran" not in ids
     assert "prospect" in ids
     prospect = scored.filter(pl.col("player_id") == "prospect").row(0, named=True)
+    assert prospect["pred_g_plus_p10"] <= prospect["pred_g_plus_p50"] <= prospect["pred_g_plus_p90"]
     assert prospect["upside_score"] == pytest.approx(
         prospect["pred_g_plus_p90"] - prospect["pred_g_plus_p50"]
     )
+    assert prospect["upside_score"] >= 0
+
+
+def test_crossed_quantiles_are_stored_in_order():
+    ordered = apply_calibration(
+        {0.1: np.array([0.30]), 0.5: np.array([0.10]), 0.9: np.array([0.20])},
+        {0.1: 0.0, 0.5: 0.0, 0.9: 0.0},
+    )
+    assert ordered[0.1][0] == pytest.approx(0.10)
+    assert ordered[0.5][0] == pytest.approx(0.20)
+    assert ordered[0.9][0] == pytest.approx(0.30)
+    assert ordered[0.9][0] - ordered[0.5][0] == pytest.approx(0.10)
+
+
+def test_a_later_season_does_not_change_the_shift():
+    features = _score_frame()
+    before = _shifts_for(features, 2024)
+    leaked = pl.concat(
+        [
+            features,
+            pl.DataFrame(
+                [_row(player_id="later", season=2027, age_years=18, goals_added_per_90_raw=50.0)]
+            ),
+        ],
+        how="diagonal_relaxed",
+    )
+    after = _shifts_for(leaked, 2024)
+    for alpha in before:
+        assert after[alpha] == pytest.approx(before[alpha])
+    train = horizon_one_training(leaked, 2024)
+    assert train.filter(pl.col("season") >= 2024).is_empty()
+    assert train.filter(pl.col(LABEL_SEASON) >= 2024).is_empty()
+
+
+def test_coverage_is_the_share_at_or_below_the_prediction():
+    labels = np.array([0.0, 1.0, 2.0, 3.0])
+    predicted = np.array([1.0, 1.0, 1.0, 1.0])
+    assert quantile_coverage(labels, predicted) == pytest.approx(0.5)
+    short = np.ones(10)
+    assert residual_shifts(short, {0.1: short, 0.5: short, 0.9: short}) == {
+        0.1: 0.0,
+        0.5: 0.0,
+        0.9: 0.0,
+    }
+
+
+def _shifts_for(features: pl.DataFrame, season: int) -> dict[float, float]:
+    train = horizon_one_training(features, season)
+    boosters, categories = fit_quantiles(train)
+    return prediction_shifts(train, boosters, categories)
 
 
 def test_p50_shap_lists_every_feature_and_is_json():

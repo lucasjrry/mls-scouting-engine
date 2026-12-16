@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2. S2-04 is complete. Next is S2-05.
+Phase 2 / Sprint 2 is complete. Next is Sprint 3, S3-01.
 
 ## In Progress
 
@@ -12,12 +12,9 @@ Phase 2 / Sprint 2. S2-04 is complete. Next is S2-05.
 
 ## Up Next
 
-- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap.
+- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
 
 ## Backlog (Planned Sprints 2–5 Deliverables)
-
-### Sprint 2 — Feature Store & U21 Trajectory ML (Weeks 3–4)
-- **S2-05.** Calibrate the U21 quantile backtest and enforce `P10 ≤ P50 ≤ P90`. The three fits are independent, and pinball loss does not show whether about 10% of validation players fall below P10, 50% below P50, and 90% below P90. Do this before `upside_score` ranks players on the P90–P50 gap. The stored table has three crossed rows (P90 below P50), so those scores are negative until this lands.
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -52,6 +49,8 @@ Phase 2 / Sprint 2. S2-04 is complete. Next is S2-05.
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **S2-05.** Calibrated quantiles before upside is stored. Each fit is shifted by the alpha-quantile of `label - raw prediction` on the latest training season, then sorted so `P10 ≤ P50 ≤ P90`. Season `T` is not used for the shift. A holdout under 30 rows keeps a zero shift. Raw pinball metrics are unchanged, so they still compare with the earlier runs: held-out median pinball stayed between 0.022 and 0.028. The backtest also logs coverage, the share of validation labels at or below the calibrated prediction. Horizon-1 coverage for 2026 was 0.130 / 0.532 / 0.920 against targets 0.10 / 0.50 / 0.90. The two-year 2024 check was the farthest off, at 0.060 / 0.415 / 0.700. SHAP still explains the raw P50 fit. The rescore wrote the same 4,444 rows, and none has a negative upside. CLI: `uv run python -m potential` and `uv run python -m potential score`.
 
 - **Birth-year classes.** The scouting pool is a birth class, not age on July 1. `birth_year` is the calendar year of birth. A stored season is the year that season ends, and the oldest class is `season - 23`, the players who turn 23 during that year. The 2027 season's oldest class is 2004. The European 2027/28 season ends in 2028 and will be stored as 2028, so its oldest class will be 2005. Missing birth years stay out. `birth_year` is stored on the feature row and the forecast, and it is not a model input. `age_years` remains the July 1 age used by the age curve. The same cutoff is used for training and scoring. The reload kept 11,617 feature rows. The rescore wrote 4,444 forecasts for 2020–2027, including 851 for 2027 (226 MLS, 625 MLS NEXT Pro). The 2004 class in that season is 163 players, and the 2007 class is 139. The walk-forward was logged again: horizon 1 for 2020–2026 and horizon 2 for 2021–2025. Held-out median pinball was between 0.022 and 0.028 goals added per 90. The 2026 one-year run used 1,267 training rows and 361 validation rows, with median pinball 0.026.
 

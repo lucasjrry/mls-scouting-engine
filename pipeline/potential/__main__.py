@@ -57,9 +57,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     for row in summaries:
         pinball = row["pinball"][0.5]
+        coverage = row["coverage"]
         print(
             f"season={row['season']} horizon={row['horizon']} "
-            f"train={row['n_train']} val={row['n_val']} pinball_p50={pinball:.4f}"
+            f"train={row['n_train']} val={row['n_val']} pinball_p50={pinball:.4f} "
+            f"coverage_p10={coverage[0.1]:.3f} coverage_p50={coverage[0.5]:.3f} "
+            f"coverage_p90={coverage[0.9]:.3f}"
         )
     print(f"Logged runs={len(summaries)}")
     return 0
