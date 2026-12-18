@@ -13,8 +13,9 @@ from typing import Literal, Self
 
 import httpx
 
-from ingest.tm.constants import is_kader_url
+from ingest.tm.constants import is_kader_url, is_player_transfers_url
 from ingest.tm.http_cache import HtmlCache, Transport
+from ingest.tm.parse_profile import html_has_transfer_history_rows
 from ingest.tm.parse_squad import html_is_empty_squad
 
 logger = logging.getLogger(__name__)
@@ -290,6 +291,9 @@ class PlaywrightSession:
                 timeout_ms=min(self.timeout_ms, 30_000),
             )
 
+        if is_player_transfers_url(url) and not looks_blocked(status, html):
+            html = _flatten_transfer_history(page, timeout_ms=min(self.timeout_ms, 30_000))
+
         if not looks_blocked(status, html):
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
             context.storage_state(path=str(self.state_path))  # type: ignore[attr-defined]
@@ -363,6 +367,11 @@ class CachedHtmlClient:
                         "Ignoring empty squad cache entry for %s; refetching",
                         url,
                     )
+                elif is_player_transfers_url(url) and not html_has_transfer_history_rows(html):
+                    logger.warning(
+                        "Ignoring transfer-history cache without rendered rows for %s; refetching",
+                        url,
+                    )
                 else:
                     return html
 
@@ -385,6 +394,12 @@ class CachedHtmlClient:
 
         if is_kader_url(url) and html_is_empty_squad(html):
             raise _empty_squad_error(url)
+
+        if is_player_transfers_url(url) and not html_has_transfer_history_rows(html):
+            raise RuntimeError(
+                f"Transfermarkt transfer history did not render rows for {url}. "
+                "The page layout may have changed; refusing to cache an empty history."
+            )
 
         self.cache.put(url, html, status=status, transport=used)
         return html
@@ -571,6 +586,45 @@ def _wait_for_content(
     if not looks_blocked(status, html) or html_is_empty_squad(html):
         return 200, html
     return status, html
+
+
+_FLATTEN_SHADOW_JS = """() => {
+  const walk = (root) => {
+    root.querySelectorAll('*').forEach((el) => {
+      if (!el.shadowRoot) return;
+      walk(el.shadowRoot);
+      if (el.querySelector(':scope > [data-shadow-flat]')) return;
+      const wrap = document.createElement('div');
+      wrap.setAttribute('data-shadow-flat', '1');
+      wrap.innerHTML = el.shadowRoot.innerHTML;
+      el.appendChild(wrap);
+    });
+  };
+  walk(document);
+}"""
+
+
+def _flatten_transfer_history(page: object, *, timeout_ms: int) -> str:
+    """Wait for the history component, then copy its shadow DOM into the HTML."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    ready = """() => {
+      const el = document.querySelector('tm-player-transfer-history');
+      const root = el && el.shadowRoot;
+      if (!root) return false;
+      const html = root.innerHTML || '';
+      return html.includes('/verein/') && html.includes('transfer_id/');
+    }"""
+    try:
+        page.wait_for_function(ready, timeout=max(timeout_ms, 5_000))  # type: ignore[attr-defined]
+    except PlaywrightTimeout:
+        logger.warning("Timed out waiting for Transfermarkt transfer-history rows; retrying")
+        try:
+            page.wait_for_function(ready, timeout=max(timeout_ms, 5_000))  # type: ignore[attr-defined]
+        except PlaywrightTimeout:
+            logger.warning("Transfermarkt transfer-history rows still missing after retry")
+    page.evaluate(_FLATTEN_SHADOW_JS)  # type: ignore[attr-defined]
+    return page.content()  # type: ignore[attr-defined]
 
 
 def _wait_out_challenge(page: object, *, status: int, timeout_ms: int) -> tuple[int, str]:

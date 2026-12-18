@@ -8,6 +8,7 @@ from load.postgres_loader import (
     CLUB_SPELLS_KEY,
     COMPETITIONS_KEY,
     MARKET_VALUES_KEY,
+    PLAYER_PROFILE_KEY,
     PLAYERS_KEY,
     SALARIES_KEY,
     SEASON_STATS_KEY,
@@ -23,6 +24,7 @@ from load.postgres_loader import (
     dim_teams,
     fact_club_spells,
     fact_market_values,
+    fact_player_profile,
     fact_player_salaries,
     fact_player_season_stats,
     fact_transfers,
@@ -99,6 +101,7 @@ def test_upsert_conflict_targets_match_migration_primary_keys():
         fact_player_salaries: SALARIES_KEY,
         fact_transfers: TRANSFERS_KEY,
         fact_market_values: MARKET_VALUES_KEY,
+        fact_player_profile: PLAYER_PROFILE_KEY,
         fact_club_spells: CLUB_SPELLS_KEY,
     }
     sql = migration_path().read_text(encoding="utf-8")
@@ -151,6 +154,7 @@ def test_replace_club_spells_deletes_the_derived_table():
     migration = migration_path().read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS facts.fact_club_spells" in migration
     assert "fact_club_spells_one_open" in migration
+    assert "CREATE TABLE IF NOT EXISTS facts.fact_player_profile" in migration
 
 
 def test_empty_proxy_frame_deletes_nothing():

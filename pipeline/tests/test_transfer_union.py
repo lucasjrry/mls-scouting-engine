@@ -6,7 +6,7 @@ from datetime import date
 
 import polars as pl
 
-from resolve.inputs import drop_july1_transfer_proxies
+from resolve.inputs import combine_transfer_facts, drop_july1_transfer_proxies
 
 
 def test_july1_scrape_proxy_collapses_to_the_real_date():
@@ -59,6 +59,42 @@ def test_existing_fee_on_the_real_date_stays():
     kept, _dropped = drop_july1_transfer_proxies(frame)
     real = kept.filter(pl.col("transfer_date") == date(2026, 9, 2))
     assert real["fee_eur"].to_list() == [1_200_000]
+
+
+def test_profile_row_does_not_replace_an_existing_transfer_key():
+    snapshot = _rows(
+        [
+            {
+                **_move("889425", date(2025, 9, 8), "snapshot_current", fee=0, kind="free"),
+                "contract_expiration_date": date(2026, 12, 31),
+                "contract_months_remaining": 15,
+            }
+        ]
+    )
+    profile = _rows(
+        [
+            {
+                **_move(
+                    "889425",
+                    date(2025, 9, 8),
+                    "profile_current",
+                    fee=None,
+                    kind="undisclosed",
+                ),
+                "contract_expiration_date": None,
+                "contract_months_remaining": None,
+            },
+            _move("889425", date(2026, 7, 15), "profile_current", fee=None, kind="undisclosed"),
+        ]
+    )
+    kept, dropped = combine_transfer_facts(snapshot, profile)
+    historical = kept.filter(pl.col("transfer_date") == date(2025, 9, 8)).row(0, named=True)
+    assert historical["fee_kind"] == "free"
+    assert historical["contract_expiration_date"] == date(2026, 12, 31)
+    assert historical["contract_months_remaining"] == 15
+    assert historical["contract_source"] == "snapshot_current"
+    assert date(2026, 7, 15) in kept["transfer_date"].to_list()
+    assert dropped.is_empty()
 
 
 def test_two_real_dates_both_stay():

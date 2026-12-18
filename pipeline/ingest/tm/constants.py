@@ -21,12 +21,13 @@ MLS_TM_COMPETITION_ID = "MLS1"
 # players.contract_expiration_date is the profile at the snapshot, not history.
 CONTRACT_SOURCE = "snapshot_current"
 CONTRACT_SOURCE_SCRAPE = "scrape_current"
+CONTRACT_SOURCE_PROFILE = "profile_current"
 
 REQUIRED_TABLES: frozenset[str] = frozenset(
     {"players", "clubs", "transfers", "player_valuations", "appearances"}
 )
 
-ScrapeMode = Literal["transfers", "valuations", "latest"]
+ScrapeMode = Literal["transfers", "valuations", "latest", "profile"]
 
 TM_BASE_URL = "https://www.transfermarkt.com"
 
@@ -66,6 +67,24 @@ def club_squad_url(slug: str, club_id: str, saison_id: int) -> str:
 def is_kader_url(url: str) -> bool:
     """True for club squad (kader) pages used by valuations mode."""
     return "/kader/verein/" in url
+
+
+def player_profile_url(player_id: str) -> str:
+    """Player profile. Transfermarkt 404s a slugless path, so the slug is ``-``."""
+    return f"{TM_BASE_URL}/-/profil/spieler/{player_id}"
+
+
+def player_transfers_url(player_id: str) -> str:
+    """Dated transfer history, including the upcoming block."""
+    return f"{TM_BASE_URL}/-/transfers/spieler/{player_id}"
+
+
+def is_player_profile_url(url: str) -> bool:
+    return "/profil/spieler/" in url and "/transfers/" not in url
+
+
+def is_player_transfers_url(url: str) -> bool:
+    return "/transfers/spieler/" in url
 
 
 def mls_squad_saison_id(mls_calendar_year: int) -> int:

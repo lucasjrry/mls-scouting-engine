@@ -34,6 +34,11 @@ def scrape_raw_root(as_of: date) -> Path:
     return default_raw_root() / "source=scrape" / f"as_of={as_of.isoformat()}"
 
 
+def profile_raw_root(as_of: date, player_id: str) -> Path:
+    """One player on one UTC scrape day. Another player does not replace this partition."""
+    return scrape_raw_root(as_of) / f"profile={player_id}"
+
+
 def default_snapshot_path() -> Path:
     """Repo-root data/external/transfermarkt-datasets.duckdb."""
     return (

@@ -13,18 +13,28 @@ from ingest.tm.client import CachedHtmlClient
 from ingest.tm.clubs_registry import clubs_as_tm_rows, load_mls_clubs, mls_club_ids
 from ingest.tm.constants import (
     CLUBS_YAML_PATH,
+    CONTRACT_SOURCE_PROFILE,
     CONTRACT_SOURCE_SCRAPE,
     ScrapeMode,
     club_squad_url,
     mls_latest_transfers_url,
     mls_squad_saison_id,
     mls_transfers_url,
+    player_profile_url,
+    player_transfers_url,
 )
 from ingest.tm.normalize import (
     normalize_clubs,
     normalize_players,
     normalize_transfers,
     normalize_valuations,
+)
+from ingest.tm.parse_profile import (
+    html_has_transfer_history_rows,
+    parse_player_profile_html,
+    parse_player_transfer_history_html,
+    player_ids_from_html,
+    profile_valuation_row,
 )
 from ingest.tm.parse_squad import parse_squad_html
 from ingest.tm.parse_transfers import (
@@ -55,6 +65,7 @@ class ScrapedTransfermarktSource:
     - transfers: competition transfer tables + static club registry
     - latest: the detailed MLS latest-transfers page (the long list, not the compact preview)
     - valuations: ~30 club plus/1 squad pages for players and point-in-time values
+    - profile: one player's transfer history and profile page
     """
 
     def __init__(
@@ -65,12 +76,14 @@ class ScrapedTransfermarktSource:
         season: int | None = None,
         clubs_path: Path | None = None,
         pulled_at: datetime | None = None,
+        player_id: str | None = None,
     ) -> None:
         self.client = client
         self.mode = mode
         self.season = season if season is not None else default_season(mode)
         self.clubs_path = clubs_path or CLUBS_YAML_PATH
         self.pulled_at = pulled_at or datetime.now(UTC)
+        self.player_id = player_id
         self._players: pl.DataFrame | None = None
         self._clubs: pl.DataFrame | None = None
         self._transfers: pl.DataFrame | None = None
@@ -102,6 +115,8 @@ class ScrapedTransfermarktSource:
             return ("transfers", "clubs")
         if self.mode == "latest":
             return ("transfers",)
+        if self.mode == "profile":
+            return ("players", "transfers", "valuations")
         return ("players", "valuations", "clubs")
 
     def _ensure_loaded(self) -> None:
@@ -111,6 +126,8 @@ class ScrapedTransfermarktSource:
             self._load_transfers_mode()
         elif self.mode == "latest":
             self._load_latest_mode()
+        elif self.mode == "profile":
+            self._load_profile_mode()
         else:
             self._load_valuations_mode()
         self._loaded = True
@@ -181,6 +198,59 @@ class ScrapedTransfermarktSource:
         )
         self._valuations = normalize_valuations(pl.DataFrame(), pulled_at=self.pulled_at)
         logger.info("Latest mode: %s transfers", self._transfers.height)
+
+    def latest_player_ids(self) -> list[str]:
+        """Player ids on the latest-transfers table, including dropped rows."""
+        html = self.client.get(mls_latest_transfers_url())
+        return player_ids_from_html(html)
+
+    def _load_profile_mode(self) -> None:
+        if not self.player_id:
+            raise ValueError("profile mode requires a Transfermarkt player id")
+        player_id = str(self.player_id)
+        as_of = self.pulled_at.date()
+        club_ids = mls_club_ids(self.clubs_path)
+        history_html = self.client.get(player_transfers_url(player_id))
+        transfer_rows = parse_player_transfer_history_html(
+            history_html,
+            player_id=player_id,
+            mls_club_ids=club_ids,
+        )
+        if not transfer_rows and html_has_transfer_history_rows(history_html):
+            raise RuntimeError(
+                f"Transfermarkt transfer history for {player_id} looked real but parsed 0 rows. "
+                "The page layout may have changed; refusing to overwrite Parquet."
+            )
+        profile_html = self.client.get(player_profile_url(player_id))
+        player_row = parse_player_profile_html(profile_html, player_id=player_id)
+        if player_row is None:
+            raise RuntimeError(
+                f"Transfermarkt profile HTML for {player_id} did not parse a player row."
+            )
+        valuation_row = profile_valuation_row(player_row, as_of=as_of)
+        self._transfers = normalize_transfers(
+            pl.DataFrame(transfer_rows) if transfer_rows else pl.DataFrame(),
+            pulled_at=self.pulled_at,
+            contract_source=CONTRACT_SOURCE_PROFILE,
+        )
+        players = normalize_players(
+            pl.DataFrame([player_row]),
+            pulled_at=self.pulled_at,
+            as_of=as_of,
+            contract_source=CONTRACT_SOURCE_PROFILE,
+        )
+        self._players = players.with_columns(pl.lit(as_of).alias("as_of_date"))
+        self._valuations = normalize_valuations(
+            pl.DataFrame([valuation_row]) if valuation_row else pl.DataFrame(),
+            pulled_at=self.pulled_at,
+        )
+        self._clubs = normalize_clubs(pl.DataFrame(), pulled_at=self.pulled_at)
+        logger.info(
+            "Profile mode: player %s, %s transfers, club %s",
+            player_id,
+            self._transfers.height,
+            player_row.get("current_club_id"),
+        )
 
     def _load_valuations_mode(self) -> None:
         clubs = load_mls_clubs(self.clubs_path)

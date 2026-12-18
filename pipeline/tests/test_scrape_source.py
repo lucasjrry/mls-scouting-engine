@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import polars as pl
@@ -12,13 +12,17 @@ import yaml
 from ingest.cli import main
 from ingest.tm.client import CachedHtmlClient
 from ingest.tm.constants import (
+    CONTRACT_SOURCE_PROFILE,
     CONTRACT_SOURCE_SCRAPE,
     club_squad_url,
     mls_latest_transfers_url,
     mls_squad_saison_id,
     mls_transfers_url,
+    player_profile_url,
+    player_transfers_url,
 )
 from ingest.tm.http_cache import HtmlCache
+from ingest.tm.parse_profile import player_ids_from_html
 from ingest.tm.pull import pull_transfermarkt
 from ingest.tm.scrape import ScrapedTransfermarktSource, default_season
 
@@ -238,12 +242,14 @@ def test_cli_scrape_latest_cache_only(tmp_path: Path, monkeypatch):
     cache_dir = tmp_path / "cache"
     today = datetime.now(UTC).date()
     cache = HtmlCache(cache_dir, as_of=today)
+    latest_html = (FIXTURES / "mls_latest_transfers.html").read_text(encoding="utf-8")
     cache.put(
         mls_latest_transfers_url(),
-        (FIXTURES / "mls_latest_transfers.html").read_text(encoding="utf-8"),
+        latest_html,
         status=200,
         transport="httpx",
     )
+    _cache_profile_pages(cache, player_ids_from_html(latest_html))
     prior = raw_root / "dataset=players" / "data.parquet"
     prior.parent.mkdir(parents=True, exist_ok=True)
     pl.DataFrame({"tm_player_id": ["keep-me"]}).write_parquet(prior)
@@ -251,7 +257,10 @@ def test_cli_scrape_latest_cache_only(tmp_path: Path, monkeypatch):
     real_source = ScrapedTransfermarktSource
 
     def _source(client, **kwargs):
-        kwargs["clubs_path"] = clubs_path
+        if kwargs.get("mode") == "profile":
+            kwargs.pop("clubs_path", None)
+        else:
+            kwargs["clubs_path"] = clubs_path
         return real_source(client, **kwargs)
 
     monkeypatch.setattr("ingest.cli.ScrapedTransfermarktSource", _source)
@@ -280,3 +289,62 @@ def test_cli_scrape_latest_cache_only(tmp_path: Path, monkeypatch):
     assert not (raw_root / "dataset=valuations" / "data.parquet").exists()
     kept = pl.read_parquet(prior)
     assert kept["tm_player_id"].to_list() == ["keep-me"]
+    profile = pl.read_parquet(raw_root / "profile=9001" / "dataset=transfers" / "data.parquet")
+    assert profile["contract_source"].unique().to_list() == [CONTRACT_SOURCE_PROFILE]
+    latest = pl.read_parquet(raw_root / "dataset=transfers" / "data.parquet")
+    assert latest.height == 3
+
+
+def _cache_profile_pages(cache: HtmlCache, player_ids: list[str]) -> None:
+    profile_html = (FIXTURES / "player_889425_profile.html").read_text(encoding="utf-8")
+    history_html = (FIXTURES / "player_889425_transfers.html").read_text(encoding="utf-8")
+    for player_id in player_ids:
+        cache.put(player_profile_url(player_id), profile_html, status=200, transport="httpx")
+        cache.put(player_transfers_url(player_id), history_html, status=200, transport="httpx")
+
+
+def test_cli_scrape_profile_cache_only(tmp_path: Path, monkeypatch):
+    raw_root = tmp_path / "profile=889425"
+    cache_dir = tmp_path / "cache"
+    today = datetime.now(UTC).date()
+    cache = HtmlCache(cache_dir, as_of=today)
+    _cache_profile_pages(cache, ["889425"])
+    day_transfers = tmp_path / "dataset=transfers" / "data.parquet"
+    day_transfers.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({"tm_player_id": ["keep-latest"]}).write_parquet(day_transfers)
+
+    real_source = ScrapedTransfermarktSource
+
+    def _source(client, **kwargs):
+        return real_source(client, **kwargs)
+
+    monkeypatch.setattr("ingest.cli.ScrapedTransfermarktSource", _source)
+
+    code = main(
+        [
+            "tm",
+            "scrape",
+            "--mode",
+            "profile",
+            "--player-id",
+            "889425",
+            "--raw-root",
+            str(raw_root),
+            "--cache-dir",
+            str(cache_dir),
+            "--cache-only",
+            "-v",
+        ]
+    )
+    assert code == 0
+    transfers = pl.read_parquet(raw_root / "dataset=transfers" / "data.parquet")
+    players = pl.read_parquet(raw_root / "dataset=players" / "data.parquet")
+    valuations = pl.read_parquet(raw_root / "dataset=valuations" / "data.parquet")
+    assert date(2026, 7, 15) in transfers["transfer_date"].to_list()
+    assert date(2026, 12, 31) in transfers["transfer_date"].to_list()
+    assert players["tm_player_id"].to_list() == ["889425"]
+    assert players["contract_source"].to_list() == [CONTRACT_SOURCE_PROFILE]
+    assert valuations["tm_club_id"].to_list() == ["626"]
+    kept = pl.read_parquet(day_transfers)
+    assert kept["tm_player_id"].to_list() == ["keep-latest"]
+    assert not (raw_root / "dataset=clubs" / "data.parquet").exists()

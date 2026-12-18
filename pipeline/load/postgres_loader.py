@@ -3,8 +3,10 @@
 Re-running replaces rows on their natural key. DuckDB Transfermarkt partitions
 are the facts source. Scrape transfer days are unioned onto that frame, and a
 1 July scrape stand-in is deleted when a real date replaced it. Club spells are
-rebuilt from fact_transfers after that delete. Scrape squads are used only to
-resolve new player ids.
+rebuilt from fact_transfers after that delete. A transfer dated after the UTC
+load day stays in the log and does not close the open spell. Scrape squads and
+profile player rows are used to resolve new player ids. Profile scrapes also
+write current market value and `facts.fact_player_profile`.
 """
 
 from __future__ import annotations
@@ -70,6 +72,7 @@ TRANSFERS_KEY = (
     "to_tm_club_id",
 )
 MARKET_VALUES_KEY = ("tm_player_id", "as_of_date", "tm_club_id")
+PLAYER_PROFILE_KEY = ("tm_player_id", "as_of_date")
 CLUB_SPELLS_KEY = ("tm_player_id", "tm_club_id", "start_date")
 
 XPASS_RATE_COLUMNS = (
@@ -241,6 +244,21 @@ fact_club_spells = Table(
     Column("tm_competition_id", Text),
     Column("competition_id", Text),
     Column("end_date", Date),
+    schema="facts",
+)
+fact_player_profile = Table(
+    "fact_player_profile",
+    _METADATA,
+    Column("tm_player_id", Text, primary_key=True),
+    Column("as_of_date", Date, primary_key=True),
+    Column("player_id", Text),
+    Column("tm_club_id", Text),
+    Column("club_name", Text),
+    Column("competition_id", Text),
+    Column("tm_market_value_eur", BigInteger),
+    Column("contract_expiration_date", Date),
+    Column("contract_months_remaining", Integer),
+    Column("pulled_at", _TZ),
     schema="facts",
 )
 
@@ -478,6 +496,14 @@ def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]
         _prepare_keyed(inputs.valuations, _market_value_schema(), MARKET_VALUES_KEY),
         source_ids,
     )
+    profiles = _with_tm_player(
+        _prepare_keyed(
+            _profile_rows(inputs.profiles),
+            _player_profile_schema(),
+            PLAYER_PROFILE_KEY,
+        ),
+        source_ids,
+    )
 
     engine = create_engine(database_url)
     try:
@@ -527,6 +553,12 @@ def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]
                     fact_market_values,
                     _frame_records(market_values, list(fact_market_values.columns.keys())),
                     MARKET_VALUES_KEY,
+                ),
+                "player_profiles": _upsert(
+                    conn,
+                    fact_player_profile,
+                    _frame_records(profiles, list(fact_player_profile.columns.keys())),
+                    PLAYER_PROFILE_KEY,
                 ),
             }
             _delete_stale(
@@ -720,6 +752,37 @@ def _market_value_schema() -> dict[str, pl.DataType]:
         "competition_id": pl.Utf8,
         "pulled_at": _PULLED_AT,
     }
+
+
+def _player_profile_schema() -> dict[str, pl.DataType]:
+    return {
+        "tm_player_id": pl.Utf8,
+        "as_of_date": pl.Date,
+        "tm_club_id": pl.Utf8,
+        "club_name": pl.Utf8,
+        "competition_id": pl.Utf8,
+        "tm_market_value_eur": pl.Int64,
+        "contract_expiration_date": pl.Date,
+        "contract_months_remaining": pl.Int64,
+        "pulled_at": _PULLED_AT,
+    }
+
+
+def _profile_rows(frame: pl.DataFrame) -> pl.DataFrame:
+    """Profile player rows keyed by scrape day. Missing as_of_date uses pulled_at."""
+    if frame.is_empty():
+        return frame
+    prepared = frame
+    if "as_of_date" not in prepared.columns:
+        prepared = prepared.with_columns(pl.lit(None).cast(pl.Date).alias("as_of_date"))
+    if "pulled_at" in prepared.columns:
+        prepared = prepared.with_columns(
+            pl.coalesce(
+                pl.col("as_of_date").cast(pl.Date, strict=False),
+                pl.col("pulled_at").cast(pl.Datetime(time_zone="UTC"), strict=False).dt.date(),
+            ).alias("as_of_date")
+        )
+    return prepared
 
 
 def _frame_records(frame: pl.DataFrame, columns: list[str]) -> list[dict[str, Any]]:

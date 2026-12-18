@@ -161,3 +161,18 @@ CREATE TABLE IF NOT EXISTS facts.fact_club_spells (
 CREATE UNIQUE INDEX IF NOT EXISTS fact_club_spells_one_open
     ON facts.fact_club_spells (tm_player_id)
     WHERE end_date IS NULL;
+
+-- Profile scrape: current club, market value, and contract expiry for one player on one scrape day.
+CREATE TABLE IF NOT EXISTS facts.fact_player_profile (
+    tm_player_id text NOT NULL,
+    as_of_date date NOT NULL,
+    player_id text REFERENCES core.dim_players (player_id) ON DELETE SET NULL,
+    tm_club_id text,
+    club_name text,
+    competition_id text,
+    tm_market_value_eur bigint,
+    contract_expiration_date date,
+    contract_months_remaining integer,
+    pulled_at timestamptz,
+    PRIMARY KEY (tm_player_id, as_of_date)
+);

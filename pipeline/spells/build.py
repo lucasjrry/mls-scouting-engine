@@ -7,7 +7,7 @@ day the next one starts.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import polars as pl
@@ -43,16 +43,23 @@ _MOVE_COLUMNS = (
 )
 
 
-def build_club_spells(transfers: pl.DataFrame) -> pl.DataFrame:
+def build_club_spells(
+    transfers: pl.DataFrame,
+    *,
+    as_of: date | None = None,
+) -> pl.DataFrame:
     """One continuous stay per arrival. The open spell is the current club.
 
     A loan is its own spell. A same-club row is a contract extension and is
     ignored. A move and its exact reverse on the same date are ignored. A move
     to a non-club closes the open spell and does not open one. The origin club
-    of a player's first move is not a spell.
+    of a player's first move is not a spell. A transfer dated after ``as_of``
+    stays in the transfer log and does not close the open spell. ``as_of``
+    defaults to the UTC day of the load.
     """
     if transfers.is_empty():
         return pl.DataFrame(schema=SPELL_SCHEMA)
+    cutoff = as_of or datetime.now(UTC).date()
 
     frame = transfers
     for name in _MOVE_COLUMNS:
@@ -71,6 +78,8 @@ def build_club_spells(transfers: pl.DataFrame) -> pl.DataFrame:
     by_player: dict[str, list[dict[str, Any]]] = {}
     for row in frame.select(list(_MOVE_COLUMNS)).to_dicts():
         if row["tm_player_id"] is None or row["transfer_date"] is None:
+            continue
+        if row["transfer_date"] > cutoff:
             continue
         if row["from_tm_club_id"] is None or row["to_tm_club_id"] is None:
             continue

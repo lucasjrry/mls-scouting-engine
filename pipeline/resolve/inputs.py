@@ -2,8 +2,12 @@
 
 Transfermarkt player identity stays on the DuckDB snapshot. The latest scrape
 squad is appended only for player ids the snapshot does not already contain.
-Transfer rows also append every scrape day, and a 1 July scrape stand-in is
-dropped when the same clubs have a real date. Players with an exact ASA name
+Transfer rows also append every scrape day, including profile partitions. A
+profile row fills a transfer key the snapshot and earlier scrape days do not
+already have, so a historical fee and contract stay on the earlier row. A
+1 July scrape stand-in is dropped when the same clubs have a real date. Profile
+player rows are appended the same way as a scrape-only squad id. Profile
+valuations are unioned onto the snapshot history. Players with an exact ASA name
 and birth date who were outside the MLS filter are appended too, with their
 valuation history.
 """
@@ -16,7 +20,7 @@ from pathlib import Path
 
 import polars as pl
 
-from ingest.tm.constants import CONTRACT_SOURCE_SCRAPE, SNAPSHOT_AS_OF
+from ingest.tm.constants import CONTRACT_SOURCE_PROFILE, CONTRACT_SOURCE_SCRAPE, SNAPSHOT_AS_OF
 from ingest.tm.pull import default_snapshot_path
 from resolve.entity_matcher import (
     Resolution,
@@ -43,6 +47,7 @@ class WarehouseInputs:
     transfers: pl.DataFrame
     replaced_transfer_proxies: pl.DataFrame
     valuations: pl.DataFrame
+    profiles: pl.DataFrame
     crosswalk: dict[str, str | None]
 
 
@@ -84,6 +89,7 @@ def require_dataset(root: Path, dataset: str) -> pl.DataFrame:
 
 
 _MOVE_KEYS = ("tm_player_id", "from_tm_club_id", "to_tm_club_id")
+_TRANSFER_KEY = ("tm_player_id", "transfer_date", "from_tm_club_id", "to_tm_club_id")
 _PROXY_KEY_SCHEMA: dict[str, pl.DataType] = {
     "tm_player_id": pl.Utf8,
     "transfer_date": pl.Date,
@@ -210,16 +216,53 @@ def _copy_proxy_fee(
     ).drop("_fee", "_kind")
 
 
+def drop_profile_rows_already_keyed(frame: pl.DataFrame) -> pl.DataFrame:
+    """Keep the earlier row when a profile scrape repeats that transfer key.
+
+    Profile history re-reads a player's whole career. Those rows do not carry
+    the snapshot fee kind or the contract at the move, so they must not replace
+    a snapshot or earlier scrape row. A profile date the log does not have stays.
+    """
+    needed = {*_TRANSFER_KEY, "contract_source"}
+    if frame.is_empty() or not needed.issubset(frame.columns):
+        return frame
+    indexed = frame.with_row_index("_row").with_columns(
+        pl.col("tm_player_id").cast(pl.Utf8),
+        pl.col("from_tm_club_id").cast(pl.Utf8),
+        pl.col("to_tm_club_id").cast(pl.Utf8),
+        pl.col("transfer_date").cast(pl.Date, strict=False),
+    )
+    profile = indexed.filter(pl.col("contract_source") == CONTRACT_SOURCE_PROFILE)
+    earlier = indexed.filter(pl.col("contract_source") != CONTRACT_SOURCE_PROFILE)
+    if profile.is_empty() or earlier.is_empty():
+        return frame
+    collisions = profile.join(
+        earlier.select(list(_TRANSFER_KEY)).unique(),
+        on=list(_TRANSFER_KEY),
+        how="inner",
+    )
+    if collisions.is_empty():
+        return frame
+    drop_rows = collisions["_row"].unique().to_list()
+    return indexed.filter(~pl.col("_row").is_in(drop_rows)).drop("_row")
+
+
 def combine_transfer_facts(
     snapshot: pl.DataFrame,
     scrape: pl.DataFrame,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """Snapshot rows first, then scrape days. Later rows win on the full key."""
+    """Snapshot rows first, then scrape days. Later scrape rows win on the full key.
+
+    A profile row is kept only when that key is still missing. A 1 July scrape
+    stand-in is then dropped when the same clubs have another date.
+    """
     if scrape.is_empty():
-        return drop_july1_transfer_proxies(snapshot)
-    if snapshot.is_empty():
-        return drop_july1_transfer_proxies(scrape)
-    return drop_july1_transfer_proxies(pl.concat([snapshot, scrape], how="diagonal_relaxed"))
+        frame = snapshot
+    elif snapshot.is_empty():
+        frame = scrape
+    else:
+        frame = pl.concat([snapshot, scrape], how="diagonal_relaxed")
+    return drop_july1_transfer_proxies(drop_profile_rows_already_keyed(frame))
 
 
 def read_latest_scrape_players(scrape_root: Path | None) -> pl.DataFrame:
@@ -233,6 +276,32 @@ def read_latest_scrape_players(scrape_root: Path | None) -> pl.DataFrame:
     if not path.is_file():
         return pl.DataFrame()
     return pl.read_parquet(path)
+
+
+def read_profile_dataset(scrape_root: Path | None, dataset: str) -> pl.DataFrame:
+    """Every profile partition under each scrape day. A missing root is empty."""
+    if scrape_root is None or not scrape_root.is_dir():
+        return pl.DataFrame()
+    frames: list[pl.DataFrame] = []
+    for day in sorted(path for path in scrape_root.glob("as_of=*") if path.is_dir()):
+        for profile in sorted(path for path in day.glob("profile=*") if path.is_dir()):
+            frame = read_dataset(profile, dataset)
+            if not frame.is_empty():
+                frames.append(frame)
+    if not frames:
+        return pl.DataFrame()
+    if len(frames) == 1:
+        return frames[0]
+    return pl.concat(frames, how="diagonal_relaxed")
+
+
+def combine_valuations(snapshot: pl.DataFrame, profile: pl.DataFrame) -> pl.DataFrame:
+    """Snapshot history first, then profile scrape-day values."""
+    if profile.is_empty():
+        return snapshot
+    if snapshot.is_empty():
+        return profile
+    return pl.concat([snapshot, profile], how="diagonal_relaxed")
 
 
 def combine_tm_players(primary: pl.DataFrame, extra: pl.DataFrame) -> pl.DataFrame:
@@ -307,6 +376,10 @@ def load_inputs(
 
     if include_scrape_players:
         tm_players = combine_tm_players(tm_players, read_latest_scrape_players(scrape_root))
+        tm_players = combine_tm_players(
+            tm_players,
+            read_profile_dataset(scrape_root, "players"),
+        )
 
     existing_ids: set[str] = set()
     if "tm_player_id" in tm_players.columns:
@@ -343,6 +416,12 @@ def load_inputs(
         snapshot_transfers,
         read_scrape_transfers(transfer_root),
     )
+    profile_root = scrape_root if scrape_root is not None else default_scrape_root()
+    valuations = combine_valuations(
+        valuations,
+        read_profile_dataset(profile_root, "valuations"),
+    )
+    profiles = read_profile_dataset(profile_root, "players")
     return WarehouseInputs(
         resolution=resolution,
         asa_teams=asa_teams,
@@ -353,5 +432,6 @@ def load_inputs(
         transfers=transfers,
         replaced_transfer_proxies=replaced_transfer_proxies,
         valuations=valuations,
+        profiles=profiles,
         crosswalk=crosswalk,
     )

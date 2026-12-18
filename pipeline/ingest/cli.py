@@ -18,6 +18,7 @@ from ingest.tm.http_cache import HtmlCache
 from ingest.tm.pull import (
     default_snapshot_path,
     duckdb_raw_root,
+    profile_raw_root,
     pull_transfermarkt,
     scrape_raw_root,
 )
@@ -96,13 +97,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     tm_scrape.add_argument(
         "--mode",
-        choices=("transfers", "valuations", "latest"),
+        choices=("transfers", "valuations", "latest", "profile"),
         required=True,
         help=(
             "transfers = MLS season In/Out tables; "
-            "latest = detailed MLS latest-transfers page; "
-            "valuations = ~30 club squad pages"
+            "latest = detailed MLS latest-transfers page, then a profile pull "
+            "for each player on that transfer table; "
+            "valuations = ~30 club squad pages; "
+            "profile = one player's transfer history and profile page"
         ),
+    )
+    tm_scrape.add_argument(
+        "--player-id",
+        default=None,
+        help="Transfermarkt player id. Required with --mode profile.",
     )
     tm_scrape.add_argument(
         "--season",
@@ -223,9 +231,19 @@ def _scrape_transfermarkt(args: argparse.Namespace) -> int:
         return 2
 
     mode: ScrapeMode = args.mode
+    if mode == "profile" and not args.player_id:
+        print("--mode profile requires --player-id", file=sys.stderr)
+        return 2
+    if mode != "profile" and args.player_id:
+        print("--player-id is only valid with --mode profile", file=sys.stderr)
+        return 2
     season = args.season if args.season is not None else default_season(mode)
     pulled_at = datetime.now(UTC)
-    raw_root = args.raw_root or scrape_raw_root(pulled_at.date())
+    day_root = args.raw_root or scrape_raw_root(pulled_at.date())
+    if mode == "profile":
+        raw_root = args.raw_root or profile_raw_root(pulled_at.date(), str(args.player_id))
+    else:
+        raw_root = day_root
     cache_dir = args.cache_dir or default_raw_cache_dir()
     transport: TransportMode = args.transport
 
@@ -238,24 +256,35 @@ def _scrape_transfermarkt(args: argparse.Namespace) -> int:
         timeout_seconds=args.timeout,
         headed=args.headed,
     )
+    profile_count = 0
     try:
         source = ScrapedTransfermarktSource(
             client,
             mode=mode,
             season=season,
             pulled_at=pulled_at,
+            player_id=str(args.player_id) if args.player_id else None,
         )
         frames = pull_transfermarkt(
             source,
             raw_root=raw_root,
             datasets=source.datasets_for_mode(),
         )
+        if mode == "latest":
+            profile_count = _pull_latest_profiles(
+                client,
+                player_ids=source.latest_player_ids(),
+                day_root=day_root,
+                pulled_at=pulled_at,
+                clubs_path=source.clubs_path,
+            )
     finally:
         client.close()
     written = ",".join(source.datasets_for_mode())
+    extra = f", profiles={profile_count}" if mode == "latest" else ""
     print(
         "Transfermarkt scrape complete "
-        f"(mode={mode}, season={season}, written={written}, "
+        f"(mode={mode}, season={season}, written={written}{extra}, "
         f"players={frames['players'].height}, "
         f"clubs={frames['clubs'].height}, "
         f"transfers={frames['transfers'].height}, "
@@ -265,6 +294,47 @@ def _scrape_transfermarkt(args: argparse.Namespace) -> int:
     if args.audit:
         print(format_audit(audit_frames(frames)))
     return 0
+
+
+def _pull_latest_profiles(
+    client: CachedHtmlClient,
+    *,
+    player_ids: list[str],
+    day_root: Path,
+    pulled_at: datetime,
+    clubs_path: Path,
+) -> int:
+    """Profile-pull each player on the latest-transfers table."""
+    written = 0
+    failed: list[str] = []
+    for player_id in player_ids:
+        try:
+            source = ScrapedTransfermarktSource(
+                client,
+                mode="profile",
+                pulled_at=pulled_at,
+                player_id=player_id,
+                clubs_path=clubs_path,
+            )
+            pull_transfermarkt(
+                source,
+                raw_root=day_root / f"profile={player_id}",
+                datasets=source.datasets_for_mode(),
+            )
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Profile pull failed for player %s",
+                player_id,
+            )
+            failed.append(player_id)
+            continue
+        written += 1
+    if failed:
+        raise RuntimeError(
+            "Profile pull failed for "
+            f"{len(failed)} player(s): {', '.join(failed)}"
+        )
+    return written
 
 
 def main(argv: list[str] | None = None) -> int:
