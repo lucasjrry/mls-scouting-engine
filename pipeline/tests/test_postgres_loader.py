@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 import polars as pl
 
 from load.postgres_loader import (
+    CLUB_SPELLS_KEY,
     COMPETITIONS_KEY,
     MARKET_VALUES_KEY,
     PLAYERS_KEY,
@@ -15,10 +16,12 @@ from load.postgres_loader import (
     TRANSFERS_KEY,
     XPASS_RATE_COLUMNS,
     _delete_replaced_transfer_proxies,
+    _replace_club_spells,
     build_season_stats,
     dim_competitions,
     dim_players,
     dim_teams,
+    fact_club_spells,
     fact_market_values,
     fact_player_salaries,
     fact_player_season_stats,
@@ -96,6 +99,7 @@ def test_upsert_conflict_targets_match_migration_primary_keys():
         fact_player_salaries: SALARIES_KEY,
         fact_transfers: TRANSFERS_KEY,
         fact_market_values: MARKET_VALUES_KEY,
+        fact_club_spells: CLUB_SPELLS_KEY,
     }
     sql = migration_path().read_text(encoding="utf-8")
     statements = sql_statements(sql)
@@ -136,6 +140,17 @@ def test_replaced_proxy_delete_targets_only_that_key():
             }
         ]
     ]
+
+
+def test_replace_club_spells_deletes_the_derived_table():
+    conn = _RecordingConn()
+    written = _replace_club_spells(conn, pl.DataFrame())
+    assert written == 0
+    sql = "\n".join(call[0] for call in conn.calls)
+    assert "DELETE FROM facts.fact_club_spells" in sql
+    migration = migration_path().read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS facts.fact_club_spells" in migration
+    assert "fact_club_spells_one_open" in migration
 
 
 def test_empty_proxy_frame_deletes_nothing():

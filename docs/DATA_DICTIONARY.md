@@ -67,6 +67,8 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 | `transfer_date` | Date the fee was agreed. Ex-ante features must be knowable before this instant. |
 | `as_of_date` | Date a market value or months-remaining figure was observed. |
 
+`facts.fact_club_spells` is one continuous stay at one Transfermarkt club, rebuilt from `fact_transfers` on each load. The primary key is `tm_player_id`, `tm_club_id`, and `start_date`. `end_date` is the next move. The latest spell has a null `end_date` and is the current club. A stay ends on the day the next one starts, so spells for one player do not overlap. A loan is its own spell. A same-club contract extension does not open one. A move and its exact reverse on the same date are ignored. A move to Without Club, Unknown, Retired, Career break, or Ban closes the open spell and does not open one. The origin club of a player's first move is not a spell. `player_id` is null when the Transfermarkt id is unresolved. `competition_id` is `mls` or `mlsnp` when the arrival was in that league, and null otherwise. `tm_competition_id` is `MLS1` or `MNP3` for those arrivals, and null for every other league.
+
 ## Feature store
 
 `ml.feat_player_season` is the season-ahead feature table. `season` is the as-of season `T`. `feature_season` is `T - 1`. `goals_added_per_90_raw` is the unshrunk rate. `goals_added_per_90` equals that raw rate at 450 minutes or more, and otherwise blends it with `prior_goals_added_per_90`. The same pair of columns exists for each goals-added action. `shrunk` is true when the total rate was blended. xPass is not in this table.

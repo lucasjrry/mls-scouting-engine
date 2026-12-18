@@ -2,8 +2,9 @@
 
 Re-running replaces rows on their natural key. DuckDB Transfermarkt partitions
 are the facts source. Scrape transfer days are unioned onto that frame, and a
-1 July scrape stand-in is deleted when a real date replaced it. Scrape squads
-are used only to resolve new player ids.
+1 July scrape stand-in is deleted when a real date replaced it. Club spells are
+rebuilt from fact_transfers after that delete. Scrape squads are used only to
+resolve new player ids.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from sqlalchemy.exc import OperationalError
 from ingest.normalize import GOALS_ADDED_ACTION_COLUMNS
 from resolve.entity_matcher import repo_root, write_audit
 from resolve.inputs import WarehouseInputs, load_inputs
+from spells.build import build_club_spells
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +70,7 @@ TRANSFERS_KEY = (
     "to_tm_club_id",
 )
 MARKET_VALUES_KEY = ("tm_player_id", "as_of_date", "tm_club_id")
+CLUB_SPELLS_KEY = ("tm_player_id", "tm_club_id", "start_date")
 
 XPASS_RATE_COLUMNS = (
     "xpass",
@@ -225,6 +228,19 @@ fact_market_values = Table(
     Column("club_name", Text),
     Column("competition_id", Text),
     Column("pulled_at", _TZ),
+    schema="facts",
+)
+fact_club_spells = Table(
+    "fact_club_spells",
+    _METADATA,
+    Column("tm_player_id", Text, primary_key=True),
+    Column("tm_club_id", Text, primary_key=True),
+    Column("start_date", Date, primary_key=True),
+    Column("player_id", Text),
+    Column("club_name", Text),
+    Column("tm_competition_id", Text),
+    Column("competition_id", Text),
+    Column("end_date", Date),
     schema="facts",
 )
 
@@ -435,7 +451,11 @@ def resolve_database_url(explicit: str | None = None) -> str:
 
 
 def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]:
-    """Create tables if needed and upsert this run's core and facts rows."""
+    """Create tables if needed and upsert this run's core and facts rows.
+
+    Club spells are replaced from the transfer rows that remain after the
+    1 July proxy delete.
+    """
     teams = build_teams(inputs.asa_teams, inputs.tm_clubs, inputs.crosswalk)
     players = inputs.resolution.players
     source_ids = inputs.resolution.source_ids
@@ -497,6 +517,10 @@ def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]
                 "replaced_transfer_proxies": _delete_replaced_transfer_proxies(
                     conn,
                     inputs.replaced_transfer_proxies,
+                ),
+                "club_spells": _replace_club_spells(
+                    conn,
+                    build_club_spells(_read_fact_transfers(conn)),
                 ),
                 "market_values": _upsert(
                     conn,
@@ -748,6 +772,51 @@ def _prepare_team_keys(conn: Connection, team_ids: list[str]) -> None:
             """
         )
     )
+
+
+_TRANSFER_READ_SCHEMA: dict[str, pl.DataType] = {
+    "tm_player_id": pl.Utf8,
+    "transfer_date": pl.Date,
+    "from_tm_club_id": pl.Utf8,
+    "to_tm_club_id": pl.Utf8,
+    "to_club_name": pl.Utf8,
+    "to_competition_id": pl.Utf8,
+    "player_id": pl.Utf8,
+}
+
+
+def _read_fact_transfers(conn: Connection) -> pl.DataFrame:
+    """Transfer rows visible in this transaction, after the proxy delete."""
+    result = conn.execute(
+        text(
+            """
+            SELECT
+                tm_player_id,
+                transfer_date,
+                from_tm_club_id,
+                to_tm_club_id,
+                to_club_name,
+                to_competition_id,
+                player_id
+            FROM facts.fact_transfers
+            """
+        )
+    )
+    rows = [dict(row) for row in result.mappings()]
+    if not rows:
+        return pl.DataFrame(schema=_TRANSFER_READ_SCHEMA)
+    return pl.DataFrame(rows, schema=_TRANSFER_READ_SCHEMA)
+
+
+def _replace_club_spells(conn: Connection, spells: pl.DataFrame) -> int:
+    """Delete every spell and insert this derivation. The table is fully derived."""
+    conn.execute(text("DELETE FROM facts.fact_club_spells"))
+    if spells.is_empty():
+        return 0
+    rows = _frame_records(spells, list(fact_club_spells.columns.keys()))
+    for start in range(0, len(rows), CHUNK_SIZE):
+        conn.execute(pg_insert(fact_club_spells).values(rows[start : start + CHUNK_SIZE]))
+    return len(rows)
 
 
 def _delete_replaced_transfer_proxies(conn: Connection, proxies: pl.DataFrame) -> int:

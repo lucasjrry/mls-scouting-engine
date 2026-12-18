@@ -143,3 +143,21 @@ CREATE TABLE IF NOT EXISTS facts.fact_market_values (
     pulled_at timestamptz,
     PRIMARY KEY (tm_player_id, as_of_date, tm_club_id)
 );
+
+-- One continuous stay at a club, derived from fact_transfers. A null end_date is the current club.
+CREATE TABLE IF NOT EXISTS facts.fact_club_spells (
+    tm_player_id text NOT NULL,
+    tm_club_id text NOT NULL,
+    start_date date NOT NULL,
+    player_id text REFERENCES core.dim_players (player_id) ON DELETE SET NULL,
+    club_name text,
+    tm_competition_id text,
+    competition_id text,
+    end_date date,
+    PRIMARY KEY (tm_player_id, tm_club_id, start_date),
+    CONSTRAINT fact_club_spells_end_after_start CHECK (end_date IS NULL OR end_date >= start_date)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS fact_club_spells_one_open
+    ON facts.fact_club_spells (tm_player_id)
+    WHERE end_date IS NULL;

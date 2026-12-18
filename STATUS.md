@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2 is complete. TF-02 is done. Next is TF-03, club spells from `facts.fact_transfers`. Sprint 3 (S3-01) follows the rest of transfer freshness. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command is manual. No cron, scheduled task, or GitHub Action runs it.
+Phase 2 / Sprint 2 is complete. TF-03 is done. Next is TF-04, an on-demand Transfermarkt profile scrape that rebuilds one player's spells. Sprint 3 (S3-01) follows the rest of transfer freshness. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command is manual. No cron, scheduled task, or GitHub Action runs it.
 
 ## In Progress
 
@@ -12,7 +12,7 @@ Phase 2 / Sprint 2 is complete. TF-02 is done. Next is TF-03, club spells from `
 
 ## Up Next
 
-- **TF-03.** Derive club spells from `facts.fact_transfers`. A spell is one continuous stay at one club. The open spell is the current club.
+- **TF-04.** On-demand profile scrape for one Transfermarkt player id. Rebuild that player's spells, current market value, and contract expiry.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
 
@@ -20,7 +20,6 @@ Phase 2 / Sprint 2 is complete. TF-02 is done. Next is TF-03, club spells from `
 
 The July 2026 snapshot cannot see a later move. Scrape transfer days now load into `facts.fact_transfers`. The commands are still manual. A daily schedule is deferred: Transfermarkt blocks datacenter IPs, so the Sprint 5 GitHub Action is the wrong runner, and nothing on this machine is timed to call the command. Squad valuations stay weekly.
 
-- **TF-03.** Derive club spells from `facts.fact_transfers`. A spell is one continuous stay at one club: `player_id`, Transfermarkt club id and name, raw Transfermarkt competition id, mapped `competition_id` when the club is MLS or MLS NEXT Pro, start date, and end date. The end date is the next move. The latest spell has no end date and is the current club. A loan is its own spell. A move to no club closes the previous spell. A contract extension at the same club does not open one. Spells for one player do not overlap.
 - **TF-04.** On-demand profile scrape for one Transfermarkt player id. Run it for each player named on that day's latest-transfers page, and from a manual pull. Rebuild that player's spells, current market value, and contract expiry from the profile. A social post is only a reason to run the pull. The stored club and date stay Transfermarkt's.
 - **TF-05.** When the open spell is outside MLS, mark that player's forward MLS forecast as departed. The completed season row stays.
 
@@ -66,6 +65,8 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **TF-03.** Club spells are derived from `facts.fact_transfers` on `python -m load`. A spell is an arrival at a real club. The end date is the next move, and the latest spell has no end date. A loan is its own spell. A same-club contract extension does not open one. A move to Without Club (`515`), Unknown (`75`), Retired (`123`), Career break (`2113`), or Ban (`2077`) closes the stay and does not open one. The origin club of a player's first move is not a spell. `competition_id` is the arrival league, and `tm_competition_id` is `MLS1` when that league is MLS. The load wrote 3,912 spells for 1,463 players. 1,365 spells are open: 877 in MLS and 488 outside it. 98 players have no open spell. 81 spells have a null `player_id`. Eric Preston (`1382515`) is at Los Angeles Galaxy from 15 December 2026, and his `player_id` is still null. The transfer log has no MLS NEXT Pro arrival, so no spell is `mlsnp`. A move and its exact reverse on the same date are ignored, so a mirrored season-page pair does not change the open club. That kept `889425` at Seattle instead of New England, and it kept `1064191` at Montréal until the real move on 31 December 2026. Two players whose only rows are a mirror have no spell. 7 spells start and end on the same day, 5 of them on 1 July 2026, from a same-day chain.
 
 - **TF-02.** Scrape transfer days load into `facts.fact_transfers` on `python -m load`. The snapshot frame is still what entity resolution sees. A `scrape_current` row dated 1 July is left out when the same player and clubs have another date. A snapshot row dated 1 July stays. The load upserted 4,064 transfers. 437 of those rows come from the scrape files (`as_of=2026-12-02` season In/Out and `as_of=2026-12-16` detailed latest page, 249 rows). The season page's italic loan-end note was being stored as the transfer date (Allan Oyirwoth as 31 May 2027). A date in that note is ignored, so an undated row stays 1 July. An italic loan fee is kept, and when that 1 July row is replaced by one real date with no fee, the fee moves onto that date (Viktor Radojević, Chicago to Montréal on 2 September 2026, €85k). 142 of those false dates were removed. 188 one-July scrape rows remain, with no other date for those clubs. Eric Preston (`1382515`) is Ventura County FC to Los Angeles Galaxy on 15 December 2026, fee undisclosed. His `player_id` is null until a later resolve. One replaced example kept 27 August 2026 instead of 1 July 2026 for player `646108`, clubs 8816 to 750. Squad pages are unchanged. The scrape command is still manual.
 
