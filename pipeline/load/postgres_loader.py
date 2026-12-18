@@ -6,7 +6,9 @@ are the facts source. Scrape transfer days are unioned onto that frame, and a
 rebuilt from fact_transfers after that delete. A transfer dated after the UTC
 load day stays in the log and does not close the open spell. Scrape squads and
 profile player rows are used to resolve new player ids. Profile scrapes also
-write current market value and `facts.fact_player_profile`.
+write current market value and `facts.fact_player_profile`. After spells are
+rebuilt and stale players are removed, a forward MLS forecast is marked
+departed when the open spell is outside MLS.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import OperationalError
 
 from ingest.normalize import GOALS_ADDED_ACTION_COLUMNS
+from potential.departed import mark_departed_forecasts
 from resolve.entity_matcher import repo_root, write_audit
 from resolve.inputs import WarehouseInputs, load_inputs
 from spells.build import build_club_spells
@@ -569,6 +572,7 @@ def load_warehouse(database_url: str, inputs: WarehouseInputs) -> dict[str, int]
                     source_ids.select("source", "source_player_id").iter_rows(named=False)
                 ),
             )
+            counts["departed_forecasts"] = mark_departed_forecasts(conn)
     finally:
         engine.dispose()
     logger.info("Loaded warehouse %s", counts)

@@ -15,6 +15,7 @@ from sqlalchemy.sql.schema import Column, MetaData, Table
 from sqlalchemy.sql.sqltypes import Double, Integer, Text
 
 from load.postgres_loader import resolve_database_url, sql_statements
+from potential.departed import mark_departed_forecasts
 from potential.score import score_features
 from potential.train import read_features
 from resolve.entity_matcher import repo_root
@@ -44,6 +45,7 @@ def migration_paths():
     return [
         root / "004_pred_player_potential.sql",
         root / "006_pred_birth_year.sql",
+        root / "007_pred_departed.sql",
     ]
 
 
@@ -64,7 +66,9 @@ def load_predictions(database_url: str | None = None) -> int:
         apply_prediction_ddl(engine)
         scored = score_features(read_features(database_url))
         with engine.begin() as conn:
-            return _upsert_predictions(conn, scored)
+            count = _upsert_predictions(conn, scored)
+            mark_departed_forecasts(conn)
+            return count
     finally:
         engine.dispose()
 

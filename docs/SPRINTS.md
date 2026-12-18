@@ -47,7 +47,7 @@ Acceptance:
 - TF-02. Those rows load into `facts.fact_transfers`. A real date from the latest page replaces a 1 July season proxy for the same player and clubs. The full season In/Out scrape remains a weekly reconciliation.
 - TF-03. Club spells are derived from `facts.fact_transfers`. A spell is one continuous stay at one club, with the Transfermarkt club, the raw competition id, a mapped `competition_id` for MLS and MLS NEXT Pro, a start date, and an end date. The latest spell has no end date and is the current club. A loan is its own spell. A move to no club closes the previous spell. A same-club contract extension does not open one. Spells for one player do not overlap.
 - TF-04. An on-demand profile scrape for one Transfermarkt player id rebuilds that player's spells, current market value, and contract expiry. It runs for each player named on that day's latest-transfers page, and from a manual pull. A social post is only a reason to run the pull.
-- TF-05. A forward MLS forecast is marked departed when the open spell is outside MLS. The completed season row stays.
+- TF-05. A forward MLS forecast is marked `departed` when the open spell is outside MLS. An open spell is outside MLS when its `competition_id` is not `mls`. The completed season row stays. A forecast is forward when that competition has no season-stats rows for the prediction season.
 
 ## Phase 3 / Sprint 3 (Weeks 5–6) — Transfer valuation and grading
 

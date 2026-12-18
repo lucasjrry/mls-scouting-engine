@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Phase 2 / Sprint 2 is complete. TF-04 is done. Next is TF-05, marking a forward MLS forecast departed when the open spell is outside MLS. Sprint 3 (S3-01) follows the rest of transfer freshness. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
+Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-ante transfer fee model. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
 
 ## In Progress
 
@@ -12,15 +12,9 @@ Phase 2 / Sprint 2 is complete. TF-04 is done. Next is TF-05, marking a forward 
 
 ## Up Next
 
-- **TF-05.** When the open spell is outside MLS, mark that player's forward MLS forecast as departed. The completed season row stays.
+- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
-
-### Transfer freshness (before Sprint 3)
-
-The July 2026 snapshot cannot see a later move. Scrape transfer days now load into `facts.fact_transfers`. The commands are still manual. A daily schedule is deferred: Transfermarkt blocks datacenter IPs, so the Sprint 5 GitHub Action is the wrong runner, and nothing on this machine is timed to call the command. Squad valuations stay weekly.
-
-- **TF-05.** When the open spell is outside MLS, mark that player's forward MLS forecast as departed. The completed season row stays.
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
@@ -64,6 +58,8 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **TF-05.** A forward MLS forecast is marked `departed` when the open club spell is outside MLS. A forecast is forward when that competition has no `facts.fact_player_season_stats` rows for the prediction season. The completed season row stays, and the quantiles stay on the departed row. An open spell is outside MLS when its `competition_id` is not `mls`. MLS NEXT Pro forecast rows, an open MLS spell, a missing open spell, and a spell with a null `player_id` stay false. The flag is refreshed after `python -m load` rebuilds spells and removes stale players, and after `python -m potential score` upserts predictions. The load marked 19 of 226 MLS forecasts for 2027, including Zavier Gozo at Crystal Palace. His 2026 MLS row stayed false, and the P50 stayed 0.178. Cody Baker stayed false at New England. Juan José Mina, Kimani Stewart-Baynes, and Mitja Ilenič stayed false: their last move is a 1 July scrape row to Without Club, so they have no open spell. A second load marked the same 19 rows.
 
 - **TF-04.** On-demand profile scrape for one Transfermarkt player id. `--mode profile --player-id` reads the transfer-history page and the profile page, and writes `source=scrape/as_of=<UTC date>/profile=<id>/`. `--mode latest` still writes that day's latest-transfers file, then profile-pulls each player id on that transfer table. Transfermarkt 404s `/transfers/spieler/{id}` and `/profil/spieler/{id}`, so the pull uses the `/-/` slug, which redirects. The history table is a shadow-root component; Playwright copies it into the cached HTML, and BeautifulSoup parses the dated rows, including the upcoming block. A row with no date is dropped. Profile transfers use `contract_source=profile_current`, so a real date drops the matching 1 July scrape stand-in. A profile row fills a transfer key the snapshot and earlier scrape days do not already have. The load upserted 4,064 transfers and deleted Cody Baker's two 1 July proxies. 186 one-July scrape rows remain. `fact_market_values` gained his 18 December 2026 row at New England, €200k. `facts.fact_player_profile` stores current club, market value, contract expiry, and months remaining from the scrape date: Baker expires 31 December 2026, 0 months left on 18 December 2026. A transfer dated after the UTC load day stays in `fact_transfers` and does not close the open spell. Baker is at New England from 15 July 2026. The 31 December 2026 end of loan is in the transfer log and does not move him back to Seattle. The same future-date rule left 26 other 31 December 2026 snapshot moves unapplied, so the load wrote 3,887 spells. 1,365 spells are still open. The July 1 sweep of the remaining stand-in players is a later caller of this command. CLI: `uv run python -m ingest tm scrape --mode profile --player-id 889425`.
 
@@ -120,5 +116,6 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - Live Playwright fallback needs a one-time `uv run playwright install chromium` from `pipeline/`.
 - Transfermarkt fronts AWS WAF (often HTTP 202 + `AwsWafIntegration`) and a Sourcepoint cookie iframe (`Accept & continue`). Live scrapes default to Playwright (httpx alone almost always gets 202). The client keeps one browser session for the run, never caches challenge pages, ignores poisoned/empty kader cache entries, waits for `table.items`, auto-clicks consent (including inside `iframe[title="SP Consent Message"]`), prefers system Chrome, and persists cookies to `data/raw/tm/playwright_state.json`. Stale HTTP 202 after WAF clears no longer rejects real MLS HTML. If headless still fails: `--transport playwright --headed --no-cache --timeout 120`.
 - Live MLS transfers HTML uses per-club `div.responsive-table` In/Out tables (not `table.items`) and often omits exact dates; the parser uses those tables and defaults undated rows to `date(saison_id, 7, 1)`. A successful live parse produced 495 transfer rows from the cached 2026 page. Empty parses of HTML that still contains player links now raise instead of overwriting Parquet.
+- TF-05 debug pass: the mark treated only a null spell `competition_id` as outside MLS. Transfer rows currently store MLS NEXT Pro arrivals with a null competition, and a later `mlsnp` tag would have left those 2027 MLS forecasts unmarked. The rule now marks any open spell whose competition is not `mls`. Load now marks departed forecasts after stale players are removed, so the printed count matches the remaining rows. A scoring upsert of Gozo's 2027 MLS row left `departed` true, and clearing the flag then re-running the mark restored it. The reload still marked the same 19 rows. Nine open spells sit at MLS NEXT Pro clubs, and none of those players has a 2027 MLS forecast.
 - TF-04 debug pass: a profile history row was replacing the snapshot row with the same player, date, and clubs. That rewrite turned Baker's 8 September 2025 and 30 November 2025 loans from `fee_kind=free` into `undisclosed`, and it cleared `contract_expiration_date` and `contract_months_remaining` on his three snapshot moves. The load now keeps the earlier row on that key. The reload restored those snapshot fields. His 15 July 2026 loan and 31 December 2026 return stay `profile_current`. The latest-transfers chain now takes player ids from the transfer table, so the competition header link for Josh Sargent (`393325`) is not scraped. A table row the parser drops, such as Chris Mueller's retirement, is still pulled. The profile contract fallback matches `Contract expires` and ignores `Contract there expires`. One failed profile pull no longer stops the rest of the latest chain; the command then exits with those player ids.
 - MLS kader dropdown labels are `saison_id + 1` (UI "2026" → `--season 2025`; `saison_id=2026` is UI "2027" and often returns Yii `No information`). Valuations default season is UTC year − 1. Empty kader grids are not cached, are ignored if already cached, and fail the scrape instead of writing zero-row players/valuations.
