@@ -65,4 +65,13 @@ uv run --directory pipeline python -m ingest tm scrape --mode transfers \
   --transport playwright --headed --no-cache --timeout 120 --audit -v
 ```
 
-Model training and the Next.js app are still ahead.
+Feature and model jobs, from `pipeline/`:
+
+```bash
+uv run python -m features
+uv run python -m potential
+uv run python -m potential score
+uv run python -m fees
+```
+
+`python -m fees` walk-forwards the ex-ante fee model and logs MLflow. It does not write predicted fees. The Next.js app is still ahead.
