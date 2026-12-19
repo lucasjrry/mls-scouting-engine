@@ -87,11 +87,12 @@ Acceptance:
 
 ## Sprint 6 (deferred) — Career minutes outside MLS
 
-Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. One career index gives the quantile model context about who was trusted abroad. It does not treat foreign minutes as goals added.
+Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. One career index gives the quantile model and the ex-ante fee model context about who was trusted abroad. Foreign minutes stay minutes and goals/assists, scaled by league and age. ASA goals-added stays the MLS and MLS NEXT Pro production measure.
 
 Acceptance:
 
-- S6-01. Senior minutes outside MLS and MLS NEXT Pro come from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast. A player page is pulled only when that player is missing from the snapshot. Historical arrivals are filled in the same pass.
+- S6-01. Senior minutes outside MLS and MLS NEXT Pro come from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast and, on a fee row, for seasons before `transfer_date`. A player page is pulled only when that player is missing from the snapshot. Historical arrivals and historical transfers are filled in the same pass.
 - S6-02. A fixed league factor (MLS = 1.0) and an age weight for trust scale those minutes. The minutes score rises through the first 900 and levels off near a full season. Youth and reserve competitions contribute 0. The factors are outside priors and are not fit on the MLS seasons being scored. The age weight is separate from `age_curve_delta`.
-- S6-03. `senior_minutes_index` is 0 when the lookup found no senior career outside MLS and MLS NEXT Pro, and null when the player was not looked up. `senior_goal_index` is goals and assists per 90 in those minutes times the same league factor, and only after that season clears a few hundred minutes.
+- S6-03. `senior_minutes_index` is 0 when the lookup found no senior career outside MLS and MLS NEXT Pro, and null when the player was not looked up. `senior_goal_index` is goals and assists per 90 in those minutes times the same league factor, and only after that season clears a few hundred minutes. The same two columns join the fee-model row, using only seasons completed before `transfer_date`.
 - S6-04. The birth-class quantile model is refit with the new columns. They stay only if held-out median pinball drops and horizon-1 coverage for 2026 stays near 0.10 / 0.50 / 0.90.
+- S6-05. The ex-ante fee model is refit with the new columns. They stay only if held-out euro MAE drops, including on paid moves into MLS.

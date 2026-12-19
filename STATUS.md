@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-ante transfer fee model. NP-01, DQ-01, DQ-02, and DQ-03 sit before the Sprint 4 frontend. DQ-01, roster designation, also has to land before S3-02. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
+Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-ante transfer fee model. NP-01, DQ-01, DQ-02, and DQ-03 sit before the Sprint 4 frontend. DQ-01, roster designation, also has to land before S3-02. Sprint 6 stays deferred until the transfer grades are written. That sprint now also feeds the fee model: senior minutes and production outside MLS, scaled by league and age. Free-transfer fee avoided is a scoring use of the paid-fee model, filed on S3-03. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
 
 ## In Progress
 
@@ -12,14 +12,14 @@ Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-a
 
 ## Up Next
 
-- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
+- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output. V1 also uses last pre-transfer market value and move direction. Training rows are disclosed paid fees.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
-- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
+- **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output. The v1 fit also uses the last Transfermarkt market value dated before `transfer_date`, and move direction. Training rows are disclosed paid fees only. `contract_months_remaining` stays on the design matrix and is stored null while the source is a current profile (`snapshot_current`, `scrape_current`, `profile_current`). Of 483 paid moves into MLS, 54 have prior-season MLS or MLS NEXT Pro goals-added; Sprint 6 is the later outside-MLS production signal for those arrivals.
 - **S3-02.** Ex-Post Transfer Grader (12–18 months post-move) computing composite Surplus Value (`Actual g+ - Expected g+ for Cost + Resale Valuation Delta`), incorporating MLSPA guaranteed compensation and MLS U22 Initiative / DP / Homegrown roster economics.
-- **S3-03.** Batch scoring job writing predicted fees, `ex_ante_surplus_eur`, `ex_post_grade` (`A+` to `F`), and SHAP drivers (`JSONB`) to `ml.pred_transfer_grades`.
+- **S3-03.** Batch scoring job writing predicted fees, `ex_ante_surplus_eur`, `ex_post_grade` (`A+` to `F`), and SHAP drivers (`JSONB`) to `ml.pred_transfer_grades`. Score free transfers with the paid-fee model and store fee avoided as the predicted fair fee, because the club paid €0. Keep free rows out of the fee-model training label. A remaining-contract counterfactual, such as the fee if 24 months were left, waits on a selling-club contract in force on `transfer_date`. `fee_kind = free` is the warehouse flag today; it does not separate Bosman, loan, or mutual termination.
 
 ### Before Sprint 4 — data completeness
 
@@ -46,12 +46,13 @@ These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block S
 
 ### Sprint 6 — Career minutes outside MLS (deferred)
 
-Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. The index is context for who was trusted abroad. It is not a second goals-added model.
+Parked until Sprint 3 has written basic transfer grades. It does not block Sprints 4–5. The index is context for who was trusted abroad, for both the U21 quantile model and the ex-ante fee model. It uses Transfermarkt minutes and goals/assists, scaled by league and age. ASA goals-added stays the MLS and MLS NEXT Pro production measure. S3-01 covers inbound fee rows with the last pre-transfer market value until this index exists: 54 of 483 paid moves into MLS have prior-season MLS or MLS NEXT Pro goals-added.
 
-- **S6-01.** Senior minutes outside MLS and MLS NEXT Pro, from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast. A player page is pulled only when that player is missing from the snapshot. Historical arrivals are filled in the same pass, so the feature is not empty on past seasons and populated only for 2027.
+- **S6-01.** Senior minutes outside MLS and MLS NEXT Pro, from the July 2026 Transfermarkt `appearances` table, for seasons before the forecast and, on a fee row, for seasons before `transfer_date`. A player page is pulled only when that player is missing from the snapshot. Historical arrivals are filled in the same pass, so the feature is populated on past forecast seasons and on historical paid and free transfers, including 2027.
 - **S6-02.** A fixed league factor (MLS = 1.0; top European leagues above 1; Liga MX and similar leagues near 1; second divisions below; youth and reserve competitions at 0) and an age weight for trust. A minute at 18 in a league at or above MLS counts more than a minute at 23 in a weak league. This weight is separate from `age_curve_delta`. Minutes rise quickly through the first 900 and level off near a full season. The factors are outside priors and are not fit on the MLS seasons being scored.
-- **S6-03.** Write `senior_minutes_index` on the feature row. Store 0 when the lookup ran and there is no senior career outside MLS and MLS NEXT Pro. Store null when the player was not looked up. A second column, `senior_goal_index`, is goals and assists per 90 in those minutes times the same league factor, and only once that season clears a few hundred minutes.
+- **S6-03.** Write `senior_minutes_index` on the feature row. Store 0 when the lookup ran and there is no senior career outside MLS and MLS NEXT Pro. Store null when the player was not looked up. A second column, `senior_goal_index`, is goals and assists per 90 in those minutes times the same league factor, and only once that season clears a few hundred minutes. Join the same two columns onto the fee-model row with the same as-of rule: only seasons completed before the forecast, or before `transfer_date`.
 - **S6-04.** Refit the birth-class quantile model with the new columns. Keep them only if held-out median pinball drops and horizon-1 coverage for 2026 stays near 0.10 / 0.50 / 0.90.
+- **S6-05.** Refit the ex-ante fee model with `senior_minutes_index` and `senior_goal_index`. Keep them only if held-out euro MAE drops, including on paid moves into MLS.
 
 ## Icebox / Future Ideas
 
@@ -61,10 +62,14 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - **xPass on the feature row.** xPass is already in `facts` and is not a trajectory feature. A later refit can add per-90 xPass beside goals added.
 - **Goalkeeper quantiles.** MLS U21 keepers do not have enough 450-minute labels for a separate P10, P50, and P90 fit. Outfield-only stays the model until that sample grows.
 - League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows. The Sprint 6 career index uses snapshot appearances and a fixed factor table. It does not replace those adapters.
+- **Fee if more contract remained.** After a true selling-club contract on `transfer_date` exists, score a free or short-contract move at a chosen remaining term, such as 24 months, and report that counterfactual fee beside fee avoided. Current-profile `contract_months_remaining` cannot support that score.
+- **Free-transfer reason.** Split `fee_kind = free` into end of contract, loan, and other free moves, once a source publishes that reason. Fee avoided can then be reported separately for out-of-contract arrivals.
 - CONCACAF Champions Cup and Leagues Cup minutes/performance integration into workload and trajectory features.
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **Sprint 6 and fee-scoring intent filed.** Sprint 6 still waits until transfer grades are written. The career index now also joins the ex-ante fee row, as-of the seasons before `transfer_date`, and S6-05 refits that fee model. S3-01 stays a paid-fee fit, with last pre-transfer market value and current-profile contract months stored null. S3-03 scores free transfers as fee avoided. The 24-month remaining-contract counterfactual stays in the icebox until a selling-club contract on `transfer_date` exists.
 
 - **Pre-Sprint 4 data tickets filed.** NP-01 is the MLS NEXT Pro Transfermarkt scrape. DQ-01 fills roster designation before S3-02. DQ-02 dates the remaining 1 July scrape transfers. DQ-03 resolves transfer ids that arrived after the 2 December squad scrape. S3-01 stays next.
 
