@@ -65,6 +65,18 @@ uv run --directory pipeline python -m ingest tm scrape --mode transfers \
   --transport playwright --headed --no-cache --timeout 120 --audit -v
 ```
 
+Official MLS club roster profiles, from `pipeline/`. Manual; nothing schedules this pull. PDFs cache under `data/raw/mls/roster_profiles/_pdf/`. Parsed rows land in `data/raw/mls/roster_profiles/as_of=<date>/`:
+
+```bash
+uv run --directory pipeline python -m ingest mls profiles -v
+```
+
+`python -m load` matches those names to ASA ids inside each club and season, then fills `facts.fact_player_salaries.roster_designation`. Each MLSPA release uses the latest profile dated on or before that release. Unmatched names write `data/audit/unmatched_roster_profiles.parquet`.
+
+```bash
+uv run --directory pipeline python -m load -v
+```
+
 Feature and model jobs, from `pipeline/`:
 
 ```bash

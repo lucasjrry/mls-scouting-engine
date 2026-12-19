@@ -1,0 +1,93 @@
+# Official MLS club roster profile PDFs.
+# Box share ids come from the MLS Communications release for that snapshot.
+# Download URL: https://mlssoccer.box.com/shared/static/<box_share_id>.pdf
+# The parquet as_of_date is the date printed on the club page. The 2025
+# roster-compliance PDF prints March 3, 2025.
+snapshots:
+  - season: 2024
+    announced_as_of: "2024-05-01"
+    box_share_id: e8eu9jpgtk09j03ynasb6zpd6hur37yk
+  - season: 2024
+    announced_as_of: "2024-09-17"
+    box_share_id: 97pbd256zqyzsgxbag50ji50v2d2x9nb
+  - season: 2025
+    announced_as_of: "2025-02-24"
+    box_share_id: 84t29b7ao8ggrfhp3vzky5h00f2qhbfu
+  - season: 2025
+    announced_as_of: "2025-05-01"
+    box_share_id: 21uzjhm7j5cqrsi1rfch0aiaiisny9qv
+  - season: 2025
+    announced_as_of: "2025-09-18"
+    box_share_id: c2ok055zmdadejs5zfmhjaj9otkw7wmp
+  - season: 2026
+    announced_as_of: "2026-02-26"
+    box_share_id: 8rlpwuftshm29fhixg9w08q834j491wp
+  - season: 2026
+    announced_as_of: "2026-09-15"
+    box_share_id: om9oaesg5gcztfle9tog5bioo13gbcnd
+
+# Profile club headers mapped to ASA team ids. Later PDFs rename
+# NEW YORK RED BULLS to RED BULL NEW YORK.
+clubs:
+  - header: ATLANTA UNITED
+    asa_team_id: KAqBN0Vqbg
+  - header: AUSTIN FC
+    asa_team_id: gpMOLwl5zy
+  - header: CF MONTRÉAL
+    asa_team_id: APk5LGOMOW
+  - header: CHARLOTTE FC
+    asa_team_id: NPqxKXZ59d
+  - header: CHICAGO FIRE FC
+    asa_team_id: X0Oq66zq6D
+  - header: COLORADO RAPIDS
+    asa_team_id: pzeQZ6xQKw
+  - header: COLUMBUS CREW
+    asa_team_id: mvzqoLZQap
+  - header: D.C. UNITED
+    asa_team_id: EKXMeX3Q64
+  - header: FC CINCINNATI
+    asa_team_id: NWMWlBK5lz
+  - header: FC DALLAS
+    asa_team_id: mKAqBBmqbg
+  - header: HOUSTON DYNAMO FC
+    asa_team_id: YgOMngl5wN
+  - header: INTER MIAMI CF
+    asa_team_id: zeQZkL1MKw
+  - header: LA GALAXY
+    asa_team_id: kaDQ0wRqEv
+  - header: LOS ANGELES FOOTBALL CLUB
+    asa_team_id: eVq3ya6MWO
+  - header: MINNESOTA UNITED FC
+    asa_team_id: kRQand1MKZ
+  - header: NASHVILLE SC
+    asa_team_id: vzqoOgNqap
+  - header: NEW ENGLAND REVOLUTION
+    asa_team_id: 19vQ2095K6
+  - header: NEW YORK CITY FC
+    asa_team_id: Vj58weDM8n
+  - header: NEW YORK RED BULLS
+    asa_team_id: a2lqRX2Mr0
+  - header: RED BULL NEW YORK
+    asa_team_id: a2lqRX2Mr0
+  - header: ORLANDO CITY SC
+    asa_team_id: jYQJ8EW5GR
+  - header: PHILADELPHIA UNION
+    asa_team_id: 9z5k7Yg5A3
+  - header: PORTLAND TIMBERS
+    asa_team_id: WBLMvYAQxe
+  - header: REAL SALT LAKE
+    asa_team_id: a2lqR4JMr0
+  - header: SAN DIEGO FC
+    asa_team_id: zeQZBOzQKw
+  - header: SAN JOSE EARTHQUAKES
+    asa_team_id: 0KPqjA456v
+  - header: SEATTLE SOUNDERS FC
+    asa_team_id: jYQJ19EqGR
+  - header: SPORTING KANSAS CITY
+    asa_team_id: Z2vQ1xlqrA
+  - header: ST. LOUIS CITY SC
+    asa_team_id: wvq9B9wQWn
+  - header: TORONTO FC
+    asa_team_id: kRQabn8MKZ
+  - header: VANCOUVER WHITECAPS FC
+    asa_team_id: lgpMOvnQzy

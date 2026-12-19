@@ -1,0 +1,60 @@
+# Optional pins from a roster-profile name to an ASA player id.
+# Matching is already constrained to one club and season. Add a row only
+# when the printed name does not uniquely match the ASA salary name.
+overrides:
+  - asa_team_id: EKXMeX3Q64
+    player_name: Theodore Ku-Dipietro
+    asa_player_id: e7MzJVJ7Mr
+    note: ASA Ted Ku-Dipietro
+  - asa_team_id: pzeQZ6xQKw
+    player_name: Theodore Ku-Dipietro
+    asa_player_id: e7MzJVJ7Mr
+    note: ASA Ted Ku-Dipietro
+  - asa_team_id: YgOMngl5wN
+    player_name: Adalberto Carrasquilla
+    asa_player_id: 4wM4a9Gl5j
+    note: ASA Coco Carrasquilla
+  - asa_team_id: jYQJ8EW5GR
+    player_name: Alexander Freeman
+    asa_player_id: gjMNjWyKMK
+    note: ASA Alex Freeman
+  - asa_team_id: pzeQZ6xQKw
+    player_name: Sam Bassett
+    asa_player_id: xW5pyEZBqg
+    note: ASA Samuel Bassett, not Cole Bassett
+  - asa_team_id: EKXMeX3Q64
+    player_name: Joao Peglow
+    asa_player_id: 4wM4J0KNqj
+    note: ASA Peglow
+  - asa_team_id: 9z5k7Yg5A3
+    player_name: CJ Olney
+    asa_player_id: xW5pw0L6Mg
+    note: ASA Christopher Olney Jr.
+  - asa_team_id: 9z5k7Yg5A3
+    player_name: Eddy Davis
+    asa_player_id: eVq3yvnvMW
+    note: ASA Edward Davis
+  - asa_team_id: eVq3ya6MWO
+    player_name: Andy Moran
+    asa_player_id: 4JMAka69qK
+    note: ASA Andrew Moran
+  - asa_team_id: eVq3ya6MWO
+    player_name: David Martínez
+    asa_player_id: eVq3y6KGMW
+    note: LAFC U22 winger; the other ASA David Martínez is a different player
+  - asa_team_id: Vj58weDM8n
+    player_name: Jonny Shore
+    asa_player_id: NPqxAN6GQ9
+    note: ASA Jonathan Shore
+  - asa_team_id: lgpMOvnQzy
+    player_name: Cheikh Sabaly
+    asa_player_id: Oa5wAe74Q1
+    note: ASA Cheick Tidiane Sabaly
+  - asa_team_id: jYQJ8EW5GR
+    player_name: Iago Teodoro
+    asa_player_id: NWMWoG7LMl
+    note: ASA Iago
+  - asa_team_id: jYQJ8EW5GR
+    player_name: Tiago Souza
+    asa_player_id: XVqKLXRaQ0
+    note: ASA Tiago

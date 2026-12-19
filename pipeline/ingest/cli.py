@@ -1,4 +1,4 @@
-"""CLI entrypoint for ASA and Transfermarkt raw Parquet pulls."""
+"""CLI entrypoint for ASA, Transfermarkt, and MLS roster-profile Parquet pulls."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from pathlib import Path
 
 from ingest.asa import DEFAULT_COMPETITIONS, pull_asa
 from ingest.asa import default_raw_root as asa_raw_root
+from ingest.mls.pull import pull_roster_profiles
+from ingest.mls.registry import default_roster_root
 from ingest.tm.audit import audit_frames, format_audit
 from ingest.tm.client import CachedHtmlClient, TransportMode, default_raw_cache_dir
 from ingest.tm.constants import ScrapeMode
@@ -28,7 +30,7 @@ from ingest.tm.scrape import ScrapedTransfermarktSource, default_season
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m ingest",
-        description="Pull ASA and Transfermarkt extracts into raw Parquet.",
+        description="Pull ASA, Transfermarkt, and MLS roster-profile extracts into raw Parquet.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -178,7 +180,47 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Enable INFO logging",
     )
+
+    mls = subparsers.add_parser("mls", help="MLS ingest")
+    mls_sub = mls.add_subparsers(dest="mls_command", required=True)
+    mls_profiles = mls_sub.add_parser(
+        "profiles",
+        help="Download official MLS club roster profile PDFs and write raw Parquet",
+    )
+    mls_profiles.add_argument(
+        "--raw-root",
+        type=Path,
+        default=None,
+        help="Override output root (default: <repo>/data/raw/mls/roster_profiles)",
+    )
+    mls_profiles.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="Redownload PDFs even when a cached copy exists",
+    )
+    mls_profiles.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Enable INFO logging",
+    )
     return parser
+
+
+def _pull_roster_profiles(args: argparse.Namespace) -> int:
+    raw_root = args.raw_root or default_roster_root()
+    counts = pull_roster_profiles(
+        raw_root=raw_root,
+        use_cache=not args.no_cache,
+    )
+    print(
+        "MLS roster profiles complete "
+        f"(snapshots={counts['snapshots']}, "
+        f"rows={counts['rows']}, "
+        f"downloaded={counts['downloaded']}, "
+        f"raw_root={raw_root})"
+    )
+    return 0
 
 
 def _pull_asa(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
@@ -352,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
         return _pull_transfermarkt(args)
     if args.command == "tm" and args.tm_command == "scrape":
         return _scrape_transfermarkt(args)
+    if args.command == "mls" and args.mls_command == "profiles":
+        return _pull_roster_profiles(args)
 
     parser.error(f"Unknown command: {args.command}")
     return 2

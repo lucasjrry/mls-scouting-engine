@@ -55,7 +55,23 @@ Grain: one player, one club, one season, one `competition_id`, one `mlspa_releas
 | `guaranteed_compensation` | MLSPA guaranteed compensation in USD. This is the cap-cost input to ex-post grading. |
 | `base_salary` | Base salary in USD when the release splits it from guaranteed compensation. |
 | `mlspa_release` | MLSPA release date for the row. Keep every release; do not collapse a season. |
-| `roster_designation` | One of `u22_initiative`, `homegrown`, `dp`, `tam`. Not published by ASA or the MLSPA guide. Stored as null until a later roster-profile source fills it. |
+| `roster_designation` | One of `u22_initiative`, `homegrown`, `dp`, `tam`. ASA salary Parquet stores null. `python -m load` fills the column from official MLS club roster profile PDFs. Each MLSPA release takes the latest profile dated on or before that release in the same season. A release before the first snapshot of its season stays null. Seasons 2018–2023 stay null. Homegrown is filled only when the profile designation cell prints `Homegrown Player`. |
+
+## MLS club roster profiles
+
+Official league PDFs, one file per snapshot. Raw Parquet lands in `data/raw/mls/roster_profiles/as_of=<date>/`. The printed as-of date is the snapshot date. The February 2025 roster-compliance PDF prints 3 March 2025.
+
+| Field | Meaning |
+| --- | --- |
+| `as_of_date` | Date printed on the club page. |
+| `season` | Calendar year of `as_of_date`. |
+| `club_header` | Club name printed on the profile. Mapped to `asa_team_id` in `pipeline/config/roster_profile_snapshots.yaml`. |
+| `player_name` | Name printed on the roster row. Matching input only. |
+| `raw_designation` | Designation cell as printed, including blank, `Generation adidas`, and professional-development labels. |
+| `roster_designation` | Mapped label: `Designated Player` and `Young Designated Player` → `dp`, `U22 Initiative` → `u22_initiative`, `TAM Player` → `tam`, `Homegrown Player` → `homegrown`. Any other label stays null. A dual label keeps the cap label. |
+| `roster_slot` | `senior`, `supplemental`, `spot_31`, or `off_roster`. |
+
+Profile names match ASA ids inside one club and season. Exact normalized name wins, then a unique fuzzy match. Ambiguous and unmatched names stay in `data/audit/unmatched_roster_profiles.parquet`. Optional pins live in `pipeline/config/roster_overrides.yaml`. Model joins use `asa_player_id`, never display name.
 
 ## Transfermarkt
 

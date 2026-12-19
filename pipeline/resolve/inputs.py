@@ -12,6 +12,8 @@ player rows are appended the same way as a scrape-only squad id. The latest
 squad-page valuation panel and profile valuations are unioned onto the snapshot
 history. Players with an exact ASA name and birth date who were outside the MLS
 filter are appended too, with their valuation history.
+Roster-profile designations are matched onto salary rows after the ASA extract
+is read. ASA salary Parquet stays null.
 """
 
 from __future__ import annotations
@@ -22,8 +24,10 @@ from pathlib import Path
 
 import polars as pl
 
+from ingest.mls.registry import default_roster_root
 from ingest.tm.constants import CONTRACT_SOURCE_PROFILE, CONTRACT_SOURCE_SCRAPE, SNAPSHOT_AS_OF
 from ingest.tm.pull import default_snapshot_path
+from load.roster_designation import fill_roster_designations, load_roster_overrides
 from resolve.entity_matcher import (
     Resolution,
     default_crosswalk_path,
@@ -50,6 +54,7 @@ class WarehouseInputs:
     replaced_transfer_proxies: pl.DataFrame
     valuations: pl.DataFrame
     profiles: pl.DataFrame
+    roster_audit: pl.DataFrame
     crosswalk: dict[str, str | None]
 
 
@@ -367,6 +372,8 @@ def load_inputs(
     snapshot_date: date = SNAPSHOT_AS_OF,
     snapshot_path: Path | None = None,
     include_scrape_players: bool = True,
+    roster_root: Path | None = None,
+    roster_overrides_path: Path | None = None,
 ) -> WarehouseInputs:
     """Resolve identities from the raw roots and return the frames to load."""
     asa_root = asa_root or default_asa_root()
@@ -435,6 +442,13 @@ def load_inputs(
         read_profile_dataset(profile_root, "valuations"),
     )
     profiles = read_profile_dataset(profile_root, "players")
+    roster_profiles = read_dataset(roster_root or default_roster_root(), "roster_profiles")
+    salaries, roster_audit = fill_roster_designations(
+        salaries,
+        asa_players,
+        roster_profiles,
+        overrides=load_roster_overrides(roster_overrides_path),
+    )
     return WarehouseInputs(
         resolution=resolution,
         asa_teams=asa_teams,
@@ -446,5 +460,6 @@ def load_inputs(
         replaced_transfer_proxies=replaced_transfer_proxies,
         valuations=valuations,
         profiles=profiles,
+        roster_audit=roster_audit,
         crosswalk=crosswalk,
     )

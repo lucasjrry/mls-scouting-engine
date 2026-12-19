@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-S3-01 is done. The ex-ante fee backtest is logged in MLflow and writes no `ml` rows. Next is DQ-01, roster designation, which has to land before S3-02. NP-01, DQ-02, and DQ-03 sit before the Sprint 4 frontend. Sprint 6 stays deferred until the transfer grades are written. That sprint now also feeds the fee model: senior minutes and production outside MLS, scaled by league and age. Free-transfer fee avoided is a scoring use of the paid-fee model, filed on S3-03. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
+DQ-01 is done. Roster designation is filled from official MLS club roster profiles. Next is S3-02, the ex-post transfer grader. NP-01, DQ-02, and DQ-03 sit before the Sprint 4 frontend. Sprint 6 stays deferred until the transfer grades are written. That sprint now also feeds the fee model: senior minutes and production outside MLS, scaled by league and age. Free-transfer fee avoided is a scoring use of the paid-fee model, filed on S3-03. The latest-transfers command, the profile scrape, and the roster-profile pull are manual. No cron, scheduled task, or GitHub Action runs them.
 
 ## In Progress
 
@@ -12,20 +12,20 @@ S3-01 is done. The ex-ante fee backtest is logged in MLflow and writes no `ml` r
 
 ## Up Next
 
-- **DQ-01.** Fill `facts.fact_player_salaries.roster_designation` from MLS club roster profiles. S3-02 reads that column.
+- **S3-02.** Ex-post transfer grader. It reads `facts.fact_player_salaries.roster_designation`, now filled for 2024–2026 MLSPA releases that have a profile dated on or before the release.
 
 ## Backlog (Planned Sprints 2–6 Deliverables)
 
 ### Sprint 3 — Ex-Ante Valuation & Ex-Post Transfer Grading (Weeks 5–6)
-- **S3-02.** Ex-Post Transfer Grader (12–18 months post-move) computing composite Surplus Value (`Actual g+ - Expected g+ for Cost + Resale Valuation Delta`), incorporating MLSPA guaranteed compensation and MLS U22 Initiative / DP / Homegrown roster economics. DQ-01 fills `roster_designation` first.
+- **S3-02.** Ex-Post Transfer Grader (12–18 months post-move) computing composite Surplus Value (`Actual g+ - Expected g+ for Cost + Resale Valuation Delta`), incorporating MLSPA guaranteed compensation and MLS U22 Initiative / DP / Homegrown roster economics.
 - **S3-03.** Batch scoring job writing predicted fees, `ex_ante_surplus_eur`, `ex_post_grade` (`A+` to `F`), and SHAP drivers (`JSONB`) to `ml.pred_transfer_grades`. Score free transfers with the paid-fee model and store fee avoided as the predicted fair fee, because the club paid €0. Keep free rows out of the fee-model training label. A remaining-contract counterfactual, such as the fee if 24 months were left, waits on a selling-club contract in force on `transfer_date`. `fee_kind = free` is the warehouse flag today; it does not separate Bosman, loan, or mutual termination.
 
 ### Before Sprint 4 — data completeness
 
-These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block S3-01. DQ-01 has to land before S3-02, because the grader reads `roster_designation`. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
+These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block S3-01. DQ-01 is done. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
 
 - **NP-01.** Scrape MLS NEXT Pro (`MNP3`) Transfermarkt squad pages into the existing scrape root. Add those clubs to `pipeline/config/club_crosswalk.yaml` and `pipeline/ingest/tm/clubs_mls.yaml` or a sibling NEXT Pro registry. Resolve the new Transfermarkt ids, copy a Transfermarkt birth date onto `core.dim_players` when the ASA birth date is null, union the squad-page market values, and reload. Transfermarkt will not list every NEXT Pro player, so some ASA-only rows will remain. This is the path for the 437 of 625 MLS NEXT Pro 2027 forecasts that are still ASA-only, and for the 126 players who appeared in MLS NEXT Pro in 2026 with no birth date and therefore no forecast.
-- **DQ-01.** Fill `facts.fact_player_salaries.roster_designation` from MLS club roster profiles. ASA and the MLSPA guide do not publish DP, TAM, U22 Initiative, or Homegrown, so every salary row is still null. S3-02 and the transfer-grade page cannot tell those roster slots apart until this source exists.
+- **DQ-01.** Done. `facts.fact_player_salaries.roster_designation` is filled from MLS club roster profiles for 2024–2026 releases that have a snapshot dated on or before the release. Seasons 2018–2023 stay null.
 - **DQ-02.** Replace the remaining 186 scrape transfers dated 1 July with real dates. TF-04 already pulls one player profile; this ticket is the sweep of every player who still has a 1 July scrape stand-in and no other date for those clubs. A transfer history and the ex-ante fee features both key on `transfer_date`.
 - **DQ-03.** Resolve Transfermarkt ids that appear on scrape transfers but not on the 2 December 2026 squad. Refresh the MLS squad scrape, or profile-pull each unresolved id, then reload. 30 transfer rows still have a null `player_id`, including Eric Preston (`1382515`) from Ventura County FC to Los Angeles Galaxy on 15 December 2026.
 
@@ -67,6 +67,8 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **DQ-01.** Filled `facts.fact_player_salaries.roster_designation` from seven official MLS club roster profile PDFs: 1 May 2024, 17 September 2024, 3 March 2025 (the February 2025 compliance PDF), 1 May 2025, 18 September 2025, 26 February 2026, and 15 September 2026. ASA salary Parquet stays null. `python -m load` matches profile names to ASA ids inside one club and season, then attaches the latest snapshot dated on or before each MLSPA release. The 25 April 2024 release is before the first snapshot and stays null. The 13 September 2024 release uses 1 May 2024. The 23 May 2025 release uses 1 May 2025. The 1 October 2025 release uses 18 September 2025. The 16 April 2026 release uses 26 February 2026. The 15 September 2026 snapshot is ingested and unused until a later MLSPA release. Loaded 2024–2026 salaries: 1,842 designated rows — 282 `dp`, 636 `tam`, 296 `u22_initiative`, 628 `homegrown`. 2018–2023 stay null. Spot checks: Lionel Messi is `dp` on every filled release; Taha Habroune and Luke Brennan, supplemental Homegrowns, are `homegrown`. Homegrown is filled only where the profile designation cell prints `Homegrown Player`. Senior Homegrowns keep the printed cap label, or null when that cell is blank. Unmatched audit: 263 profile rows (258 unmatched, 5 ambiguous). Snapshots used by a current MLSPA release left 15 designated names unmatched, including two ASA ids named Anthony Ramirez at Dallas and Homegrowns with no salary row on that club-season. A second load wrote the same designations. CLI: `uv run python -m ingest mls profiles` and `uv run python -m load`.
 
 - **S3-01.** Walk-forward XGBoost fee model on disclosed paid MLS-touching transfers. A fee row keeps only information from before `transfer_date`: age, position, prior-season shrunk goals-added, last market value dated before the move, and direction (`in`, `out`, `intra`). Current-profile contract months stay on the design matrix and are stored null. Free and undisclosed fees stay out. The labeled frame has 899 accepted paid rows: 481 into MLS, 229 intra-MLS, 189 out. 51 of 481 inbound rows have prior-season goals-added. 27 rows have no pre-transfer market value. All 899 contract-month values are null. The fit is `log1p(fee_eur)`. Validation years 2021–2026 beat both the median-fee baseline and the direction-median baseline on euro MAE. Holdout MAE was €1.06m / €1.03m / €1.49m / €1.06m / €1.39m / €1.33m against median baselines of €1.75m / €1.74m / €2.15m / €2.19m / €2.17m / €2.05m. Predicted fees, surplus, and SHAP stay unwritten until S3-03. CLI: `uv run python -m fees`.
 

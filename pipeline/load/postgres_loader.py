@@ -597,7 +597,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--asa-root", type=Path, default=None)
     parser.add_argument("--tm-root", type=Path, default=None)
     parser.add_argument("--scrape-root", type=Path, default=None)
+    parser.add_argument("--roster-root", type=Path, default=None)
     parser.add_argument("--audit-path", type=Path, default=None)
+    parser.add_argument("--roster-audit-path", type=Path, default=None)
     parser.add_argument(
         "--no-scrape-players",
         action="store_true",
@@ -608,6 +610,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from load.roster_designation import default_roster_audit_path
     from resolve.entity_matcher import default_audit_path
 
     parser = build_parser()
@@ -622,9 +625,12 @@ def main(argv: list[str] | None = None) -> int:
             tm_root=args.tm_root,
             scrape_root=args.scrape_root,
             include_scrape_players=not args.no_scrape_players,
+            roster_root=args.roster_root,
         )
         audit_path = args.audit_path or default_audit_path()
+        roster_audit_path = args.roster_audit_path or default_roster_audit_path()
         write_audit(inputs.resolution.audit, audit_path)
+        write_audit(inputs.roster_audit, roster_audit_path)
         counts = load_warehouse(resolve_database_url(args.database_url), inputs)
     except (FileNotFoundError, RuntimeError, ValueError, OperationalError) as exc:
         print(str(exc).splitlines()[0], file=sys.stderr)
@@ -632,7 +638,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "Loaded warehouse "
         + ", ".join(f"{name}={count}" for name, count in counts.items())
-        + f"; audit_path={audit_path}"
+        + f"; audit_path={audit_path}; roster_audit_path={roster_audit_path}"
     )
     return 0
 
