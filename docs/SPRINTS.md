@@ -54,13 +54,13 @@ Acceptance:
 Acceptance:
 
 - XGBoost writes an ex-ante fee and `ex_ante_surplus_eur` using only information from before `transfer_date`.
-- Ex-post grading writes `ex_post_grade` from that surplus, the resale delta, MLSPA guaranteed compensation, and U22 Initiative, Homegrown, DP, and TAM designations.
+- Ex-post grading scores a closed paid MLS arrival from actual goals-added minus expected goals-added for fee, guaranteed compensation, and roster designation, plus the resale delta. Letter grades, SHAP, and `ml` writes wait for the scoring job.
 - SHAP values for both models are stored as `shap_explanation` JSONB on the `ml` row during the batch, not during a request.
 - The same temporal split as Sprint 2 applies.
 
 ## Before Sprint 4 — data completeness
 
-These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block the ex-ante fee model. DQ-01 has to land before ex-post grading, because that grader reads `roster_designation`. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
+These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block the ex-ante fee model. DQ-01 is done: the grader reads `roster_designation` from the 2024–2026 roster profiles. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
 
 Acceptance:
 
