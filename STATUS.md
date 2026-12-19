@@ -4,7 +4,7 @@ Living tracker for solo development. `AGENTS.md` locks the stack. This file lock
 
 ## Current Phase
 
-Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-ante transfer fee model. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
+Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-ante transfer fee model. NP-01, DQ-01, DQ-02, and DQ-03 sit before the Sprint 4 frontend. DQ-01, roster designation, also has to land before S3-02. Sprint 6 stays deferred until the transfer grades are written. The latest-transfers command and the profile scrape are manual. No cron, scheduled task, or GitHub Action runs them.
 
 ## In Progress
 
@@ -20,6 +20,15 @@ Transfer freshness is complete. TF-05 is done. Next is Sprint 3, S3-01, the ex-a
 - **S3-01.** XGBoost Ex-Ante transfer fee model conditioned on age, contract months remaining, position, and underlying `goals_added` output.
 - **S3-02.** Ex-Post Transfer Grader (12–18 months post-move) computing composite Surplus Value (`Actual g+ - Expected g+ for Cost + Resale Valuation Delta`), incorporating MLSPA guaranteed compensation and MLS U22 Initiative / DP / Homegrown roster economics.
 - **S3-03.** Batch scoring job writing predicted fees, `ex_ante_surplus_eur`, `ex_post_grade` (`A+` to `F`), and SHAP drivers (`JSONB`) to `ml.pred_transfer_grades`.
+
+### Before Sprint 4 — data completeness
+
+These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block S3-01. DQ-01 has to land before S3-02, because the grader reads `roster_designation`. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
+
+- **NP-01.** Scrape MLS NEXT Pro (`MNP3`) Transfermarkt squad pages into the existing scrape root. Add those clubs to `pipeline/config/club_crosswalk.yaml` and `pipeline/ingest/tm/clubs_mls.yaml` or a sibling NEXT Pro registry. Resolve the new Transfermarkt ids, copy a Transfermarkt birth date onto `core.dim_players` when the ASA birth date is null, union the squad-page market values, and reload. Transfermarkt will not list every NEXT Pro player, so some ASA-only rows will remain. This is the path for the 437 of 625 MLS NEXT Pro 2027 forecasts that are still ASA-only, and for the 126 players who appeared in MLS NEXT Pro in 2026 with no birth date and therefore no forecast.
+- **DQ-01.** Fill `facts.fact_player_salaries.roster_designation` from MLS club roster profiles. ASA and the MLSPA guide do not publish DP, TAM, U22 Initiative, or Homegrown, so every salary row is still null. S3-02 and the transfer-grade page cannot tell those roster slots apart until this source exists.
+- **DQ-02.** Replace the remaining 186 scrape transfers dated 1 July with real dates. TF-04 already pulls one player profile; this ticket is the sweep of every player who still has a 1 July scrape stand-in and no other date for those clubs. A transfer history and the ex-ante fee features both key on `transfer_date`.
+- **DQ-03.** Resolve Transfermarkt ids that appear on scrape transfers but not on the 2 December 2026 squad. Refresh the MLS squad scrape, or profile-pull each unresolved id, then reload. 30 transfer rows still have a null `player_id`, including Eric Preston (`1382515`) from Ventura County FC to Los Angeles Galaxy on 15 December 2026.
 
 ### Sprint 4 — Serving API & Next.js Scouting MVP (Weeks 7–8)
 - **S4-01.** FastAPI serving layer (`/wonderkids`, `/transfers/grades`, `/players/{id}`) reading pre-computed predictions from Postgres.
@@ -53,10 +62,11 @@ Parked until Sprint 3 has written basic transfer grades. It does not block Sprin
 - **Goalkeeper quantiles.** MLS U21 keepers do not have enough 450-minute labels for a separate P10, P50, and P90 fit. Outfield-only stays the model until that sample grows.
 - League-strength factors and ingestion adapters for competitions beyond MLS and MLS NEXT Pro (e.g., Championship, Eredivisie, Liga MX), once `dim_competitions` has real MLS and MLS NEXT Pro rows. The Sprint 6 career index uses snapshot appearances and a fixed factor table. It does not replace those adapters.
 - CONCACAF Champions Cup and Leagues Cup minutes/performance integration into workload and trajectory features.
-- MLS NEXT Pro (`MNP3`) Transfermarkt scrape (S1-03 is MLS1-only).
 - Anything that would score a model inside an HTTP request. Predictions stay batch-only.
 
 ## Completed
+
+- **Pre-Sprint 4 data tickets filed.** NP-01 is the MLS NEXT Pro Transfermarkt scrape. DQ-01 fills roster designation before S3-02. DQ-02 dates the remaining 1 July scrape transfers. DQ-03 resolves transfer ids that arrived after the 2 December squad scrape. S3-01 stays next.
 
 - **Data completeness pass.** Resolve now reads the latest scrape day that actually wrote a squad. A later transfers-only or profile-only day no longer hides the 2 December 2026 squad, which had left current MLS players such as Kai Wagner, Daryl Dike, and Morgan Whittaker unmatched. The fuzzy name score is the stronger of token-sort similarity and plain similarity, so a one-letter given-name change still matches when the birth date agrees: Augustin Anello to Agustín Anello, and Andrew Baiera to Drew Baiera. `pipeline/config/player_overrides.yaml` now pins 35 pairs, including Iago / Iago Teodoro, Luighi Hanri / Luighi, Coco Carrasquilla / Adalberto Carrasquilla, and the Daniel Nunez row that has minutes. The zero-minute duplicate Daniel Nunez ASA id stays quarantined. The load wrote 5,684 players: 1,925 exact, 75 fuzzy, 35 overrides, 3,619 ASA-only, and 30 Transfermarkt-only. Of 2026 MLS players, 29 remain ASA-only, totaling 917 minutes, and none of those 29 has more than 120 minutes. 19 of 226 MLS 2027 forecasts are still ASA-only, down from 43. The latest squad-page valuation panel is unioned into `facts.fact_market_values`: 918 rows dated 2 December 2026, including Kai Wagner at Philadelphia for €3.0m. This run prepared 31,909 unique market-value keys. The table still holds earlier keys the upsert does not delete. Unresolved transfer `player_id`s fell from 83 to 30. After the new links, 20 of 226 MLS 2027 forecasts are `departed`, including Matthew Evans. Remaining display gaps: 437 of 625 MLS NEXT Pro 2027 forecasts are still ASA-only because that league is not scraped; `roster_designation` is still null; 186 one-July scrape transfer dates remain; Eric Preston (`1382515`) is still unresolved; 248 canonical players still have no birth date. CLI: `uv run python -m load`.
 

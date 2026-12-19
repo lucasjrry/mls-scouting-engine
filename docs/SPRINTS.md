@@ -58,6 +58,17 @@ Acceptance:
 - SHAP values for both models are stored as `shap_explanation` JSONB on the `ml` row during the batch, not during a request.
 - The same temporal split as Sprint 2 applies.
 
+## Before Sprint 4 — data completeness
+
+These tickets sit before the scouting UI. NP-01, DQ-02, and DQ-03 do not block the ex-ante fee model. DQ-01 has to land before ex-post grading, because that grader reads `roster_designation`. The July 2026 snapshot has no `MNP3` clubs, and S1-03 scrapes MLS1 only.
+
+Acceptance:
+
+- NP-01. MLS NEXT Pro (`MNP3`) Transfermarkt squad pages land in the existing scrape root. Those clubs are on the club crosswalk. Resolve links the new Transfermarkt ids, copies a Transfermarkt birth date onto `core.dim_players` when the ASA birth date is null, and the load writes the squad-page market values. Players Transfermarkt does not list stay ASA-only.
+- DQ-01. `facts.fact_player_salaries.roster_designation` is filled from MLS club roster profiles. DP, TAM, U22 Initiative, and Homegrown are present where the club publishes them.
+- DQ-02. A scrape transfer dated 1 July is replaced when a profile pull finds the real date for those clubs. The remaining stand-in rows are only moves whose profile still has no date.
+- DQ-03. A Transfermarkt id on a scrape transfer has a `player_id` after the squad refresh or profile pull and the reload. A player Transfermarkt does not list stays unresolved.
+
 ## Phase 4 / Sprint 4 (Weeks 7–8) — Serving and scouting MVP
 
 Acceptance:
