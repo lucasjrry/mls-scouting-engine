@@ -53,8 +53,8 @@ Acceptance:
 
 Acceptance:
 
-- XGBoost writes an ex-ante fee and `ex_ante_surplus_eur` using only information from before `transfer_date`.
-- Ex-post grading scores a closed paid MLS arrival from actual goals-added minus expected goals-added for fee, guaranteed compensation, and roster designation, plus the resale delta. Letter grades, SHAP, and `ml` writes wait for the scoring job.
+- XGBoost writes an ex-ante fee and `ex_ante_surplus_eur` using only information from before `transfer_date`. Free MLS arrivals are scored with that paid-fee model, and fee avoided is the predicted fair fee.
+- Ex-post grading scores a closed paid MLS arrival from actual goals-added minus expected goals-added for fee, guaranteed compensation, and roster designation, plus the resale delta. The scoring job maps that composite to `A+` through `F` and writes `ml.pred_transfer_grades`.
 - SHAP values for both models are stored as `shap_explanation` JSONB on the `ml` row during the batch, not during a request.
 - The same temporal split as Sprint 2 applies.
 

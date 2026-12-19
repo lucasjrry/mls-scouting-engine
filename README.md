@@ -85,6 +85,7 @@ uv run python -m potential
 uv run python -m potential score
 uv run python -m fees
 uv run python -m grades
+uv run python -m transfer_scores
 ```
 
-`python -m fees` walk-forwards the ex-ante fee model and logs MLflow. It does not write predicted fees. `python -m grades` walk-forwards the ex-post grader for closed paid MLS arrivals and logs MLflow. It does not write `ml.pred_transfer_grades`. The Next.js app is still ahead.
+`python -m fees` walk-forwards the ex-ante fee model and logs MLflow. It does not write predicted fees. `python -m grades` walk-forwards the ex-post grader for closed paid MLS arrivals and logs MLflow. It does not write `ml.pred_transfer_grades`. `python -m transfer_scores` writes predicted fees, fee avoided, letter grades, and SHAP to `ml.pred_transfer_grades`. The Next.js app is still ahead.

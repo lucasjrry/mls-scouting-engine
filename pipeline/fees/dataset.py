@@ -19,6 +19,7 @@ from ingest.tm.constants import (
 from resolve.entity_matcher import REVIEW_ACCEPTED, SOURCE_TM
 
 FEE_KIND = "fee"
+FREE_KIND = "free"
 OUTFIELD_ENTITY = "player"
 MLS = "mls"
 MLSNP = "mlsnp"
@@ -103,32 +104,11 @@ def build_labeled_frame(
     months. A valuation on or after `transfer_date` does not enter the feature.
     """
     paid = _paid_transfers(transfers, as_of=as_of)
-    if paid.is_empty():
+    featured = _with_fee_features(paid, players, source_ids, features, market_values)
+    if featured.is_empty():
         return _empty_labeled()
-    accepted = _accepted_tm_ids(source_ids)
-    linked = paid.join(accepted, on=["player_id", "tm_player_id"], how="inner")
-    if linked.is_empty():
-        return _empty_labeled()
-    with_players = linked.join(_player_rows(players), on="player_id", how="left")
-    with_features = with_players.join(
-        _preferred_features(features),
-        on=["player_id", "season"],
-        how="left",
-    )
-    valued = _attach_prior_value(with_features, market_values)
     return (
-        valued.with_columns(
-            [
-                _age_years().alias("age_years"),
-                pl.coalesce(["general_position", "primary_position"]).alias("position"),
-                _direction().alias("direction"),
-                _honest_contract_months().alias("contract_months_remaining"),
-                pl.col(FEE_COLUMN).cast(pl.Float64).log1p().alias(LABEL_COLUMN),
-                pl.col("shrunk").cast(pl.Float64),
-                pl.col("minutes").cast(pl.Float64),
-                pl.col("tm_market_value_eur").cast(pl.Float64),
-            ]
-        )
+        featured.with_columns(pl.col(FEE_COLUMN).cast(pl.Float64).log1p().alias(LABEL_COLUMN))
         .select(
             [
                 *ROW_KEYS,
@@ -138,6 +118,41 @@ def build_labeled_frame(
                 FEE_COLUMN,
                 "fee_kind",
                 LABEL_COLUMN,
+                *FEATURE_COLUMNS,
+            ]
+        )
+        .sort(["season", "player_id", "transfer_date"])
+    )
+
+
+def build_free_arrival_frame(
+    transfers: pl.DataFrame,
+    players: pl.DataFrame,
+    source_ids: pl.DataFrame,
+    features: pl.DataFrame,
+    market_values: pl.DataFrame,
+    *,
+    as_of: date,
+) -> pl.DataFrame:
+    """Accepted free arrivals into MLS or between MLS clubs, with pre-transfer features.
+
+    These rows are scored later. They stay out of the paid-fee training label.
+    """
+    free = _free_arrivals(transfers, as_of=as_of)
+    featured = _with_fee_features(free, players, source_ids, features, market_values)
+    if featured.is_empty():
+        return _empty_free_arrivals()
+    return (
+        featured.filter(pl.col("direction").is_in(["in", "intra"]))
+        .with_columns(pl.lit(None).cast(pl.Float64).alias(FEE_COLUMN))
+        .select(
+            [
+                *ROW_KEYS,
+                "player_id",
+                "competition_id",
+                SEASON_COLUMN,
+                FEE_COLUMN,
+                "fee_kind",
                 *FEATURE_COLUMNS,
             ]
         )
@@ -181,6 +196,59 @@ def _paid_transfers(transfers: pl.DataFrame, *, as_of: date) -> pl.DataFrame:
         )
         .with_columns(pl.col("transfer_date").dt.year().alias(SEASON_COLUMN))
         .select([*TRANSFER_COLUMNS, SEASON_COLUMN])
+    )
+
+
+def _free_arrivals(transfers: pl.DataFrame, *, as_of: date) -> pl.DataFrame:
+    if transfers.is_empty():
+        return transfers
+    frame = transfers
+    missing = [name for name in TRANSFER_COLUMNS if name not in frame.columns]
+    if missing:
+        raise ValueError(f"transfers missing columns: {missing}")
+    return (
+        frame.filter(
+            (pl.col("fee_kind") == FREE_KIND)
+            & pl.col("player_id").is_not_null()
+            & pl.col("transfer_date").is_not_null()
+            & (pl.col("transfer_date") <= as_of)
+            & (pl.col("to_competition_id") == MLS)
+        )
+        .with_columns(pl.col("transfer_date").dt.year().alias(SEASON_COLUMN))
+        .select([*TRANSFER_COLUMNS, SEASON_COLUMN])
+    )
+
+
+def _with_fee_features(
+    rows: pl.DataFrame,
+    players: pl.DataFrame,
+    source_ids: pl.DataFrame,
+    features: pl.DataFrame,
+    market_values: pl.DataFrame,
+) -> pl.DataFrame:
+    if rows.is_empty():
+        return rows
+    accepted = _accepted_tm_ids(source_ids)
+    linked = rows.join(accepted, on=["player_id", "tm_player_id"], how="inner")
+    if linked.is_empty():
+        return linked
+    with_players = linked.join(_player_rows(players), on="player_id", how="left")
+    with_features = with_players.join(
+        _preferred_features(features),
+        on=["player_id", "season"],
+        how="left",
+    )
+    valued = _attach_prior_value(with_features, market_values)
+    return valued.with_columns(
+        [
+            _age_years().alias("age_years"),
+            pl.coalesce(["general_position", "primary_position"]).alias("position"),
+            _direction().alias("direction"),
+            _honest_contract_months().alias("contract_months_remaining"),
+            pl.col("shrunk").cast(pl.Float64),
+            pl.col("minutes").cast(pl.Float64),
+            pl.col("tm_market_value_eur").cast(pl.Float64),
+        ]
     )
 
 
@@ -352,4 +420,11 @@ def _empty_labeled() -> pl.DataFrame:
         "position": pl.Utf8,
         "direction": pl.Utf8,
     }
+    return pl.DataFrame(schema=schema)
+
+
+def _empty_free_arrivals() -> pl.DataFrame:
+    schema = dict(_empty_labeled().schema)
+    schema.pop(LABEL_COLUMN, None)
+    schema[FEE_COLUMN] = pl.Float64
     return pl.DataFrame(schema=schema)
