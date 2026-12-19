@@ -5,8 +5,9 @@ are the facts source. Scrape transfer days are unioned onto that frame, and a
 1 July scrape stand-in is deleted when a real date replaced it. Club spells are
 rebuilt from fact_transfers after that delete. A transfer dated after the UTC
 load day stays in the log and does not close the open spell. Scrape squads and
-profile player rows are used to resolve new player ids. Profile scrapes also
-write current market value and `facts.fact_player_profile`. After spells are
+profile player rows are used to resolve new player ids. The latest squad-page
+valuation panel and profile scrapes also write current market value and
+`facts.fact_player_profile`. After spells are
 rebuilt and stale players are removed, a forward MLS forecast is marked
 departed when the open spell is outside MLS.
 """

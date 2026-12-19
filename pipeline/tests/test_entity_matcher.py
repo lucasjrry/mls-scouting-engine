@@ -42,6 +42,11 @@ def test_subset_score_accepts_middle_names_and_rejects_single_tokens():
     assert name_score("pedro", "joao pedro") < 90
 
 
+def test_one_letter_given_name_is_not_lost_when_token_order_flips():
+    assert name_score("augustin anello", "agustin anello") >= 90
+    assert name_score("andrew baiera", "drew baiera") >= 90
+
+
 def test_override_beats_a_closer_fuzzy_name():
     asa = _players(
         [
@@ -211,6 +216,19 @@ def test_light_nickname_with_same_birthday_is_fuzzy():
     assert link["match_score"] >= 90
 
 
+def test_spelling_variant_with_same_birthday_is_fuzzy():
+    result = resolve_players(
+        _players([_asa("asa-anello", "Augustin Anello", date(2002, 4, 22))]),
+        _tm_players([_tm("tm-anello", "Agustín Anello", date(2002, 4, 22))]),
+    )
+    assert _one(result.players, "player_id", canonical_asa_player_id("asa-anello"))[
+        "link_status"
+    ] == LINK_FUZZY
+    link = _source(result.source_ids, "transfermarkt", "tm-anello")
+    assert link["match_method"] == METHOD_FUZZY
+    assert link["match_score"] >= 90
+
+
 def test_audit_is_sorted_by_minutes_with_tm_only_last():
     result = resolve_players(
         _players(
@@ -245,8 +263,11 @@ def test_checked_in_overrides_pin_nicknames_and_crosswalk_covers_chivas():
     assert overrides["KAqB9KxB5b"] == "374282"
     assert overrides["gpMOe7GOqz"] == "927635"
     assert overrides["zeQZXXm15K"] == "658053"
+    assert overrides["NWMWoG7LMl"] == "1012174"
+    assert overrides["EGMPRJpyqa"] == "1245800"
+    assert "9z5kWzjl5A" not in overrides
     assert "2lqR7aKLQr" not in overrides
-    assert len(overrides) == 15
+    assert len(overrides) == 35
     crosswalk = load_club_crosswalk(default_crosswalk_path())
     assert len(crosswalk) == 31
     assert crosswalk["4wM42l4qjB"] is None

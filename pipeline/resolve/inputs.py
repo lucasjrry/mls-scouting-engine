@@ -1,15 +1,17 @@
 """Read raw Parquet into the frames entity resolution needs.
 
 Transfermarkt player identity stays on the DuckDB snapshot. The latest scrape
-squad is appended only for player ids the snapshot does not already contain.
+day that actually wrote a squad is appended only for player ids the snapshot
+does not already contain. A later transfers-only or profile-only day does not
+hide that squad.
 Transfer rows also append every scrape day, including profile partitions. A
 profile row fills a transfer key the snapshot and earlier scrape days do not
 already have, so a historical fee and contract stay on the earlier row. A
 1 July scrape stand-in is dropped when the same clubs have a real date. Profile
-player rows are appended the same way as a scrape-only squad id. Profile
-valuations are unioned onto the snapshot history. Players with an exact ASA name
-and birth date who were outside the MLS filter are appended too, with their
-valuation history.
+player rows are appended the same way as a scrape-only squad id. The latest
+squad-page valuation panel and profile valuations are unioned onto the snapshot
+history. Players with an exact ASA name and birth date who were outside the MLS
+filter are appended too, with their valuation history.
 """
 
 from __future__ import annotations
@@ -265,17 +267,26 @@ def combine_transfer_facts(
     return drop_july1_transfer_proxies(drop_profile_rows_already_keyed(frame))
 
 
-def read_latest_scrape_players(scrape_root: Path | None) -> pl.DataFrame:
-    """Latest `as_of` squad. Missing scrape output is an empty frame."""
+def read_latest_scrape_dataset(scrape_root: Path | None, dataset: str) -> pl.DataFrame:
+    """Latest scrape day that wrote `dataset`. A later day without it is skipped."""
     if scrape_root is None or not scrape_root.is_dir():
         return pl.DataFrame()
     days = sorted(path for path in scrape_root.glob("as_of=*") if path.is_dir())
-    if not days:
-        return pl.DataFrame()
-    path = days[-1] / "dataset=players" / "data.parquet"
-    if not path.is_file():
-        return pl.DataFrame()
-    return pl.read_parquet(path)
+    for day in reversed(days):
+        path = day / f"dataset={dataset}" / "data.parquet"
+        if path.is_file():
+            return pl.read_parquet(path)
+    return pl.DataFrame()
+
+
+def read_latest_scrape_players(scrape_root: Path | None) -> pl.DataFrame:
+    """Latest squad scrape. Missing scrape output is an empty frame."""
+    return read_latest_scrape_dataset(scrape_root, "players")
+
+
+def read_latest_scrape_valuations(scrape_root: Path | None) -> pl.DataFrame:
+    """Latest squad-page valuation panel. Missing scrape output is an empty frame."""
+    return read_latest_scrape_dataset(scrape_root, "valuations")
 
 
 def read_profile_dataset(scrape_root: Path | None, dataset: str) -> pl.DataFrame:
@@ -295,13 +306,14 @@ def read_profile_dataset(scrape_root: Path | None, dataset: str) -> pl.DataFrame
     return pl.concat(frames, how="diagonal_relaxed")
 
 
-def combine_valuations(snapshot: pl.DataFrame, profile: pl.DataFrame) -> pl.DataFrame:
-    """Snapshot history first, then profile scrape-day values."""
-    if profile.is_empty():
-        return snapshot
-    if snapshot.is_empty():
-        return profile
-    return pl.concat([snapshot, profile], how="diagonal_relaxed")
+def combine_valuations(*frames: pl.DataFrame) -> pl.DataFrame:
+    """Concatenate valuation panels in the order they should win on a later dedupe."""
+    present = [frame for frame in frames if not frame.is_empty()]
+    if not present:
+        return frames[0] if frames else pl.DataFrame()
+    if len(present) == 1:
+        return present[0]
+    return pl.concat(present, how="diagonal_relaxed")
 
 
 def combine_tm_players(primary: pl.DataFrame, extra: pl.DataFrame) -> pl.DataFrame:
@@ -419,6 +431,7 @@ def load_inputs(
     profile_root = scrape_root if scrape_root is not None else default_scrape_root()
     valuations = combine_valuations(
         valuations,
+        read_latest_scrape_valuations(profile_root),
         read_profile_dataset(profile_root, "valuations"),
     )
     profiles = read_profile_dataset(profile_root, "players")

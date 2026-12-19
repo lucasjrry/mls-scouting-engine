@@ -184,19 +184,24 @@ def normalize_name(name: str | None) -> str:
 
 
 def name_score(left: str, right: str) -> float:
-    """Sort-token similarity, with a narrow boost for extra middle names.
+    """Name similarity, with a narrow boost for extra middle names.
 
-    `token_set_ratio` of 100 is kept only when the shorter name has at least
-    two tokens and each of them appears in the longer name. That accepts
-    "Nathan Saliba" inside "Nathan Dylan Saliba" and rejects "Pedro" inside
-    "Joao Pedro".
+    `token_sort_ratio` handles reordered names. A one-letter given-name
+    change can reverse token order and collapse that score, so the plain
+    ratio is kept as well. "Augustin Anello" and "Agustin Anello" score
+    48 on token sort and 97 on ratio. `token_set_ratio` of 100 is kept
+    only when the shorter name has at least two tokens and each of them
+    appears in the longer name. That accepts "Nathan Saliba" inside
+    "Nathan Dylan Saliba" and rejects "Pedro" inside "Joao Pedro".
     """
     if not left or not right:
         return 0.0
     sort_score = float(fuzz.token_sort_ratio(left, right))
+    plain_score = float(fuzz.ratio(left, right))
+    score = max(sort_score, plain_score)
     if _subset_name(left, right):
-        return max(sort_score, 100.0)
-    return sort_score
+        return max(score, 100.0)
+    return score
 
 
 def load_overrides(path: Path) -> list[PlayerOverride]:
